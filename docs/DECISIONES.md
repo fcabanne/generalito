@@ -14,6 +14,61 @@ Formato:
 
 ---
 
+## 2026-12-28 · Propuesta: aprender cuánto vale una planilla (reemplazo de PPO)
+
+**Estado:** probado como experimento en `experimentos/valor_planilla/`. Falta el OK de Facu para integrarlo a la interfaz.
+
+**Contexto:** los modelos se estancaban en 850 sin pensar y 943 pensando (v3.0.99). Facu preguntó si ese era un techo real y cómo lograr resultados más parejos.
+
+**Qué frenaba al entrenamiento anterior:**
+
+- PPO aprende del puntaje final, que tiene unos 80 puntos de dispersión por pura suerte.
+- La red tenía que aprender a guardar dados, que se puede calcular exacto. En "Aprender pensando" copiaba a la búsqueda en el 67% de las decisiones y no pasaba de ahí.
+- Jugaba pensando de a una partida por proceso.
+- Con 500 partidas, el examen tiene un error de unos ±7 puntos, así que `mejor.pt` se elegía en parte por suerte.
+
+**Decisión propuesta:**
+
+- **La red solo estima cuántos puntos faltan sumar desde una planilla.** Los dados los resuelve el cálculo exacto del turno (los 3 tiros, las 252 tiradas).
+- **Objetivo de aprendizaje:** para cada planilla visitada, el valor exacto del turno siguiente más los errores que aparecieron después en la partida (lambda 0,9). La suerte de los dados no entra.
+- **Todo en lotes:** 256 partidas a la vez en un solo proceso.
+- **Red por columnas:** cada columna se resume con su propia mini red y otra mira los 4 resúmenes. Con el mismo tiempo (9 minutos, 2 núcleos) dio 928, contra 905 de una red común.
+- **Examen sin suerte:** descuenta lo que puso el azar en cada turno. Da el mismo promedio con un error de ±0,5 en vez de ±7.
+
+**Sin sesgo humano:** la recompensa son los puntos, la entrada es la planilla cruda (sin sumas ya hechas), y no hay pistas, profesor ni partidas humanas. Organizar la red por columnas sigue la forma de la planilla, no una estrategia.
+
+**Medido** (4 núcleos, sin placa de video, 50 minutos desde cero, 173.000 partidas):
+
+| | Promedio | Llega a 950 |
+| --- | --- | --- |
+| v3.0.99 pensando | 943 | 45% |
+| Nuevo, mismas 500 partidas del examen | 992 | 72% |
+| Nuevo, 4.000 partidas con dados nuevos | 992 | 71% |
+
+**Dónde está el techo:**
+
+- **El método encuentra el óptimo cuando se lo conoce.** Con solo Baja y Sube, el mejor promedio posible es 369,4 (`exacto.py`) y el método llegó a 368,1 en 2 minutos y medio.
+- **En el juego completo el techo se estima cerca de 1.000.** Otras 53.000 partidas no mejoraron el modelo. Mirar dos turnos en vez de uno lo sube de 991,3 a 994,9. En el juego reducido, ese mismo paso cierra el 57% de lo que falta hasta el óptimo. Es una estimación, no una demostración: la cota demostrable que se calculó es 1.322, demasiado floja.
+
+**Consistencia:** se probó maximizar una utilidad que castiga la dispersión, siguiendo el entrenamiento desde el mismo modelo (4.000 partidas cada uno).
+
+| Cautela | Promedio | Dispersión | Llega a 950 |
+| --- | --- | --- | --- |
+| 0 | 992 | 78 | 71% |
+| 0,015 | 990 | 75 | 71% |
+| 0,05 | 967 | 71 | 61% |
+
+Casi toda la diferencia entre partidas es suerte de los dados. Jugar con cautela cuesta más promedio de lo que empareja, así que lo que más ayuda a no tener partidas malas es subir el promedio.
+
+**Alternativas descartadas:**
+
+- Seguir ajustando PPO o agrandar su red: en Yahtzee, PPO y sus variantes también quedan alrededor de un 5% abajo del óptimo ([Pape, 2025](https://arxiv.org/abs/2601.00007)).
+- Mirar dos turnos al entrenar: es mucho más lento y gana menos de 4 puntos.
+
+**Consecuencias:** los modelos anteriores no se pueden seguir entrenando con este método. "Aprender pensando", la Pista del Bonus y los objetivos "Superar X" y mixto quedarían como historia o habría que rehacerlos.
+
+---
+
 ## 2026-11-08 · Pensar con las 252 tiradas exactas (opción "Tiradas que imagina al pensar")
 
 - **Contexto:** al pensar, cómo queda la planilla se mide con la red promediando la primera tirada del turno siguiente: 32 tiradas al azar o, con `muestras=0`, las 252 combinaciones con su probabilidad exacta. Con 252, el examen de modelo-v6 (500 partidas, 16 procesos) se frenó a los 7 minutos por pasar 4096 MB: `_valor_siguiente` armaba de una vez hojas × 252 filas en cada proceso (~220 MB más por proceso).

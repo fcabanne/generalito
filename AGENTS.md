@@ -24,6 +24,7 @@ Contexto para agentes de código (Claude Code y otros) que arrancan una sesión 
   - opciones de entrenamiento: horizonte, exploración, tamaño de la red, Pista del Bonus y objetivo ("Máximo puntaje", "Puntos + premio si llega a X" o "Superar X", este último solo siguiendo un modelo) y calentamiento del valor al cambiar de objetivo.
   - "Pensar el turno" (fase 1, solo para jugar y evaluar): en Análisis, Comparar, Jugar y como examen opcional del entrenamiento. Opción "Tiradas que imagina al pensar": 32 al azar o las 252 exactas (también en Aprender pensando).
   - "Aprender pensando" (fase 2, expert iteration): modo de Entrenar, solo desde un modelo entrenado. Opción de profesor y alumna: una red nueva más grande aprende de las partidas del profesor y piensa ella cuando lo supera.
+- **Propuesta en espera del OK de Facu:** reemplazar PPO por aprender cuánto vale una planilla (DECISIONES 2026-12-28). El prototipo está en `experimentos/valor_planilla/` y hace 992 de promedio contra 943 de v3.0.99 pensando. No está en la interfaz.
 - **Condición de paso de la etapa 4:** superar al codicioso por 100 puntos de promedio. Meta: 950 a 1050 (nivel familia).
 - **Cómo prefiere trabajar Facu:** respuestas cortas, sin jerga, sin tareas manuales de revisión. Quiere ver al modelo aprender, no documentos. Para el análisis prefiere datos (gráficos, estadísticas, mapas de calor), no textos generados ni nada que use APIs de AI.
 
@@ -104,6 +105,8 @@ generalito/
     pagina.html         la página: HTML + JS sin librerías ni internet
 Abrir generalito.bat    doble clic en Windows
 Abrir generalito.command  doble clic en Mac/Linux
+experimentos/
+  valor_planilla/       prototipo del entrenamiento nuevo, con su modelo (ver su README)
 tests/
 corridas/               salidas de las corridas (no se versiona)
 modelos/                modelos con nombre (<nombre>.pt + <nombre>.json); sí se versiona
