@@ -182,11 +182,11 @@ Los números de las condiciones (margen de 100 puntos, 55%, 10.000 partidas) son
 | --- | --- | --- | --- | --- |
 | 1 | Reglas por escrito | Columnas, juegos, puntajes, servida | Reglas sin ambigüedades y con ejemplos de puntaje resueltos a mano | ✅ Cumplida ([`REGLAS.md`](REGLAS.md) 1.0) |
 | 2 | Motor del juego y registro | Reglas, dados al azar con semilla y registro de decisiones | Pasan los tests automáticos con los casos verificados a mano: REGLAS.md §8, la partida de ejemplo y partidas nuevas revisadas por Facu. Además: la misma semilla reproduce la misma partida, nunca se permite una jugada ilegal, ningún puntaje supera 1704 y el registro funciona. | 🟡 En curso: falta la revisión de Facu |
-| 3 | Jugadores de referencia y motor rápido | Jugador al azar, jugador codicioso y motor que juega miles de partidas en paralelo | Promedio de cada jugador medido en 10.000 partidas de evaluación con semillas fijas | |
-| 4 | v1: agente solitario | Aprende maximizando el puntaje final | Supera al codicioso por al menos 100 puntos de promedio en las mismas 10.000 partidas de evaluación. Meta, sin bloquear: acercarse a 950-1050 (nivel familia). | |
-| 5 | Análisis de su lógica | Valores por opción y situaciones de prueba | Informe con unas 20 situaciones de prueba: qué decide en cada una, con qué valores y cómo se compara con la familia | |
+| 3 | Jugadores de referencia y motor rápido | Jugador al azar, jugador codicioso y motor que juega miles de partidas en paralelo | Promedio de cada jugador medido en 10.000 partidas de evaluación con semillas fijas | ✅ Cumplida (codicioso: 374) |
+| 4 | v1: agente solitario | Aprende maximizando el puntaje final | Supera al codicioso por al menos 100 puntos de promedio en las mismas 10.000 partidas de evaluación. Meta, sin bloquear: acercarse a 950-1050 (nivel familia). | ✅ Cumplida: 992 de promedio, 618 más que el codicioso |
+| 5 | Análisis de su lógica | Valores por opción y situaciones de prueba | Informe con unas 20 situaciones de prueba: qué decide en cada una, con qué valores y cómo se compara con la familia | 🟡 En curso: 21 situaciones en Análisis y en el celular; falta comparar con la familia |
 | 6 | v2: dos jugadores | Self-play, recompensa ganar o perder | Antes de empezar: definir quién empieza y el orden de turnos (pendiente en REGLAS.md). Para pasar: le gana al agente de la v1 en al menos el 55% de 10.000 partidas. | |
-| 7a | v3: sugeridor con dados a mano | Se ingresan los dados y sugiere qué guardar y dónde anotar | Sugiere jugadas en una partida real de la familia | |
+| 7a | v3: sugeridor con dados a mano | Se ingresan los dados y sugiere qué guardar y dónde anotar | Sugiere jugadas en una partida real de la familia | 🟡 Adelantada a pedido: la app del celular ya sugiere; falta usarla en una partida real |
 | 7b | v3: sugeridor con cámara | Lee los dados con la cámara | Lee bien los dados en la gran mayoría de las tiradas reales | |
 
 **Reglas transversales:**

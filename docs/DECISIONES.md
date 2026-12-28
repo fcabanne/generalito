@@ -14,9 +14,43 @@ Formato:
 
 ---
 
-## 2026-12-28 · Propuesta: aprender cuánto vale una planilla (reemplazo de PPO)
+## 2026-12-28 · App para el celular
 
-**Estado:** probado como experimento en `experimentos/valor_planilla/`. Falta el OK de Facu para integrarlo a la interfaz.
+**Contexto:** Facu pidió usar el modelo en el celular: que lo aconseje en una partida real y también verlo jugar solo una partida completa.
+
+**Decisión:**
+
+- **Una página sola (`celular/`), sin servidor.** Las reglas, la red y el turno exacto están reescritos en JavaScript (`cerebro.js`). Todo se calcula en el teléfono: no manda datos a ningún lado.
+- **Tres pestañas:** Consejo (se cargan los dados de la mesa, o los tira el celular), Juega solo y Estrategia.
+- **Los pesos van en 16 bits** (`modelo.js`, 506 KB). `tests/test_celular.py` compara contra Python: mismas jugadas legales, mismos puntos y valores con menos de 0,3 puntos de diferencia.
+- **Se regenera con `generalito/agente/exportar_celular.py`** cuando haya un modelo mejor.
+
+**Alternativas descartadas:** ONNX (suma una librería de varios MB para una red de 214.000 números) y abrir la interfaz de la PC desde el celular (obliga a tener la PC prendida y a abrir el servidor a la red).
+
+**Consecuencias:** adelanta la etapa 7a (sugeridor con dados a mano) por pedido de Facu. Si cambian las reglas, hay que cambiarlas también en `cerebro.js`; el test avisa.
+
+---
+
+## 2026-12-28 · Etapa 4 cumplida y situaciones de prueba (etapa 5)
+
+**Medido en 10.000 partidas fijas (las mismas para los dos):**
+
+| | Promedio | Llega a 950 |
+| --- | --- | --- |
+| Codicioso | 374 | 0% |
+| `planilla-v1` | 992,2 ±1,5 | 71% |
+
+La condición era superarlo por 100 puntos: lo supera por 618, y le ganó en las 10.000 partidas. La mitad de las partidas de `planilla-v1` terminan entre 940 y 1046; la peor hizo 666 y la mejor 1273.
+
+**Decisión:** la pestaña Análisis muestra, para los modelos nuevos, qué hacen en 21 situaciones (`generalito/situaciones.py`): la misma mano cambiando un solo detalle, con el puntaje final que espera de cada opción. No se usan para entrenar.
+
+**Falta para cerrar la etapa 5:** comparar esas respuestas con lo que haría la familia.
+
+---
+
+## 2026-12-28 · Aprender cuánto vale una planilla (reemplaza a PPO como entrenamiento principal)
+
+**Estado:** aprobado por Facu e integrado a la interfaz como modo "Nuevo (recomendado)". El código está en `generalito/agente/` (`turno.py`, `red_planilla.py`, `entrenar_planilla.py`, `examinar.py`) y el modelo en `modelos/planilla-v1.pt`.
 
 **Contexto:** los modelos se estancaban en 850 sin pensar y 943 pensando (v3.0.99). Facu preguntó si ese era un techo real y cómo lograr resultados más parejos.
 
@@ -27,7 +61,7 @@ Formato:
 - Jugaba pensando de a una partida por proceso.
 - Con 500 partidas, el examen tiene un error de unos ±7 puntos, así que `mejor.pt` se elegía en parte por suerte.
 
-**Decisión propuesta:**
+**Decisión:**
 
 - **La red solo estima cuántos puntos faltan sumar desde una planilla.** Los dados los resuelve el cálculo exacto del turno (los 3 tiros, las 252 tiradas).
 - **Objetivo de aprendizaje:** para cada planilla visitada, el valor exacto del turno siguiente más los errores que aparecieron después en la partida (lambda 0,9). La suerte de los dados no entra.
@@ -65,7 +99,13 @@ Casi toda la diferencia entre partidas es suerte de los dados. Jugar con cautela
 - Seguir ajustando PPO o agrandar su red: en Yahtzee, PPO y sus variantes también quedan alrededor de un 5% abajo del óptimo ([Pape, 2025](https://arxiv.org/abs/2601.00007)).
 - Mirar dos turnos al entrenar: es mucho más lento y gana menos de 4 puntos.
 
-**Consecuencias:** los modelos anteriores no se pueden seguir entrenando con este método. "Aprender pensando", la Pista del Bonus y los objetivos "Superar X" y mixto quedarían como historia o habría que rehacerlos.
+**Consecuencias:**
+
+- Los modelos anteriores no se pueden seguir con este método, ni al revés: la interfaz no deja mezclarlos. Se siguen pudiendo usar para jugar, analizar y comparar.
+- PPO, "Aprender pensando", la Pista del Bonus y los objetivos "Superar X" y mixto quedan disponibles como modos anteriores. El entrenamiento nuevo no usa ninguno.
+- La variante con cautela no se integró (el código está en el commit `39c4e94`).
+- Los modelos nuevos calculan siempre el turno exacto, así que no tienen la opción "Pensar el turno".
+- Al comparar modelos, guardar "el primer 5" o "el segundo 5" de la misma mano ya no cuenta como decisión distinta.
 
 ---
 

@@ -198,7 +198,7 @@
       <h2>Entrenar al modelo</h2>
       <p class="gris chico">El modelo juega solo miles de partidas y aprende de sus resultados. Nadie le enseña cómo jugar.</p>
       <div class="formulario">
-        <label>Modo<select id="e-modo"><option value="normal">Normal: aprende jugando</option><option value="aprender">Aprender pensando</option></select><span id="e-modo-ayuda">Juega solo y aprende de los resultados.</span></label>
+        <label>Modo<select id="e-modo"><option value="planilla">Nuevo (recomendado)</option><option value="normal">Anterior: aprende jugando</option><option value="aprender">Anterior: aprender pensando</option></select><span id="e-modo-ayuda"></span></label>
         <label>Minutos<input id="e-minutos" type="number" value="60" min="1"><span>Frena solo al llegar a este tiempo.</span></label>
         <label>Núcleos de CPU<input id="e-hilos" type="number" value="2" min="1"><span>Cuántos puede usar.</span></label>
         <label class="solo-normal">Horizonte (lambda-gae)<input id="e-lambda" type="number" value="0.95" min="0.5" max="1" step="0.01"><span>Cuántas jugadas hacia adelante tiene en cuenta al repartir el mérito. 0.95 ≈ 20 jugadas; 0.99 ≈ 100.</span></label>
@@ -241,7 +241,7 @@
         <label class="solo-aprender oculto">Red que aprende<select id="e-alumna"><option value="0">La misma del modelo (sigue aprendiendo)</option><option value="512">Alumna nueva de 512</option><option value="1024">Alumna nueva de 1024</option></select><span>Con alumna: el modelo elegido es el profesor que piensa; la alumna aprende de cero de sus partidas y, cuando lo supera pensando, pasa a pensar ella.</span></label>
         <label class="solo-aprender oculto">Tiradas que imagina al pensar<select id="e-muestras"><option value="32">32 al azar (más rápido)</option><option value="0">Todas las 252 (exacto, más lento)</option></select><span>Para ver cómo queda la planilla: 32 primeras tiradas al azar del turno siguiente, o las 252 combinaciones con su probabilidad exacta (unas 6 veces más lento por partida).</span></label>
         <label class="solo-aprender oculto">Variedad<input id="e-variedad" type="number" value="0.15" min="0" max="1" step="0.05"><span>Cada cuánto, en vez de la mejor jugada, sortea entre las mejores según sus valores (para ver situaciones distintas).</span></label>
-        <label>Empezar desde<select id="e-desde"></select><span>Un modelo ya entrenado sigue aprendiendo desde donde quedó.</span></label>
+        <label>Empezar desde<select id="e-desde"></select><span id="e-desde-ayuda">Un modelo ya entrenado sigue aprendiendo desde donde quedó.</span></label>
       </div>
       <button class="boton principal" id="b-entrenar">Empezar a entrenar</button>
     </div>
@@ -392,7 +392,7 @@
         <li>Los resultados quedan en la carpeta <code>corridas/</code>, aunque cierres esta página.</li>
       </ul>
       <h3>¿Y el modelo?</h3>
-      <p>Todavía no existe: estamos en la etapa 2 (motor del juego). Cuando entrenemos (etapa 4), el entrenamiento va a aparecer acá como otra simulación, con su progreso y su curva de aprendizaje, y vas a poder jugar con sus sugerencias.</p>
+      <p>Aprende solo en la pestaña <b>Entrenar</b>. Nadie le enseña a jugar: juega miles de partidas y va corrigiendo cuántos puntos cree que faltan sumar con cada planilla. Los dados no los aprende: calcula las probabilidades exactas del turno. En <b>Jugar</b> te sugiere jugadas o juega por vos, y en <b>Análisis</b> se ve qué aprendió.</p>
       <h3>Cerrar</h3>
       <p>Cerrá la ventana negra (la terminal) donde dice "generalito está abierto en…". Las simulaciones que estén corriendo siguen hasta su límite; para cortarlas antes, usá Parar.</p>
     </div>
@@ -496,7 +496,9 @@ async function pintarSugerencia() {
     } else if (!s.opciones.length) {
       caja.innerHTML = "";
     } else {
-      const titulo = s.pensando
+      const titulo = s.exacto
+        ? "Puntaje final que espera con cada opción:"
+        : s.pensando
         ? `Pensando el turno (${s.segundos} s). Lo que espera ${s.unidad === "%" ? "de chance" : "de puntaje final"} con cada opción:`
         : "Qué haría (y qué tan seguro está):";
       caja.innerHTML = `<div class="gris" style="margin-bottom:4px">${titulo}</div>` +
@@ -800,6 +802,7 @@ async function refrescarEntrenamientos() {
     const e = c.estado || {};
     porId[c.nombre] = e;
     if (c.config.programa === "aprender") return tarjetaAprender(c, e);
+    if (c.config.metodo === "planilla") return tarjetaPlanilla(c, e);
     const fecha = c.nombre.slice(0, 15).replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/, "$3/$2/$1 $4:$5");
     const r = e.recursos || {};
     const ultimaEval = (e.evaluaciones || []).slice(-1)[0];
@@ -864,6 +867,33 @@ $("#b-entrenar").addEventListener("click", () => accion(async () => {
   });
   setTimeout(refrescarEntrenamientos, 800);
 }));
+
+// --- El entrenamiento nuevo ---
+function tarjetaPlanilla(c, e) {
+  const fecha = c.nombre.slice(0, 15).replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/, "$3/$2/$1 $4:$5");
+  const r = e.recursos || {}, examen = (e.evaluaciones || []).slice(-1)[0];
+  const estadoTxt = c.situacion === "corriendo" ? (e.pausa ? "En pausa" : e.curva ? "Corriendo" : "Preparando…") : NOMBRE_SITUACION[c.situacion];
+  return `<div class="tarjeta">
+    <div class="corrida-cab">
+      <div><b>${fecha}</b> · <span class="gris">Entrenamiento nuevo${c.config.desde ? ", sigue un modelo anterior" : ", de cero"}</span></div>
+      <div class="fila">
+        <span class="estado-pill ${c.situacion}">${estadoTxt}</span>
+        ${c.situacion === "corriendo" ? `<button class="boton peligro" data-parar="${c.nombre}">Parar</button>` : ""}
+      </div>
+    </div>
+    <div class="cifras" style="margin-top:10px">
+      <div>Examen actual<b>${examen ? examen.promedio : "–"}</b>${examen ? `${examen.supera_950_pct}% llega a 950` : "puntos de promedio"}</div>
+      <div title="El mismo promedio, descontando lo que puso la suerte de los dados. Con este se elige el mejor modelo.">Sin suerte<b>${examen ? examen.sin_suerte : "–"}</b>mejor: ${e.mejor_evaluacion ?? "–"}</div>
+      <div>Partidas jugadas<b>${(e.partidas_totales ?? 0).toLocaleString("es-AR")}</b></div>
+      <div>Velocidad<b>${e.partidas_por_segundo ?? "–"}</b>partidas/seg</div>
+      <div>Tiempo<b>${r.minutos ?? "–"} min</b>máx. ${c.config.limites.max_minutos}</div>
+      <div>Núcleos<b>${(c.config.parametros && c.config.parametros.hilos) ?? "–"}</b></div>
+    </div>
+    ${e.pausa && c.situacion === "corriendo" ? `<p class="chico">⏸ En pausa: ${e.pausa}.</p>` : ""}
+    ${e.motivo ? `<p class="gris chico">Por qué terminó: ${e.motivo}.</p>` : ""}
+    ${curvaSVG(e, c.nombre)}
+  </div>`;
+}
 
 // --- Aprender pensando ---
 function tarjetaAprender(c, e) {
@@ -971,6 +1001,20 @@ function textoPista(par, pistaEstado) {
 }
 
 // --- Mis modelos ---
+let metodos = {}; // clave del modelo → "planilla" (el entrenamiento nuevo) o ""
+const metodoDe = (m) => (m.entrenamiento && m.entrenamiento.metodo) || "";
+
+// Los modelos nuevos calculan el turno exacto siempre: la opción "Pensar" es de los anteriores
+function actualizarPensar() {
+  for (const [modelo, pensar, tiradas] of [["#j-modelo", "#j-pensar", "#j-muestras"], ["#a-modelo", "#a-pensar", "#a-muestras"], ["#c-a", "#c-a-pensar", null], ["#c-b", "#c-b-pensar", null]]) {
+    const nuevo = metodos[$(modelo).value] === "planilla";
+    for (const id of [pensar, tiradas]) if (id) $(id).parentElement.classList.toggle("oculto", nuevo);
+    if (nuevo) $(pensar).checked = false;
+  }
+  $("#b-examen-pensando").classList.toggle("oculto", metodos[$("#a-modelo").value] === "planilla");
+}
+for (const id of ["#j-modelo", "#a-modelo", "#c-a", "#c-b"]) $(id).addEventListener("change", actualizarPensar);
+
 function textoModelo(m) {
   const pts = m.promedio != null ? ` · ${m.promedio} pts` : "";
   return `${m.nombre}${pts}`;
@@ -979,10 +1023,11 @@ function textoModelo(m) {
 async function refrescarModelos() {
   let r;
   try { r = await api("GET", "/api/modelos"); } catch (e) { return; }
-  const opciones = r.modelos.map((m) => `<option value="${m.clave}">${textoModelo(m)}</option>`).join("");
+  metodos = Object.fromEntries(r.modelos.map((m) => [m.clave, metodoDe(m)]));
+  const opciones = r.modelos.map((m) => `<option value="${m.clave}" data-metodo="${metodoDe(m)}">${textoModelo(m)}</option>`).join("");
   const desde = $("#e-desde"), elegido = desde.value;
   desde.innerHTML = `<option value="cero">Cero (sin saber nada)</option>` + opciones;
-  desde.value = [...desde.options].some((o) => o.value === elegido) ? elegido : (r.modelos.length ? r.modelos[0].clave : "cero");
+  desde.value = [...desde.options].some((o) => o.value === elegido) ? elegido : "cero";
   actualizarTamano();
   actualizarModo();
   for (const [id, i] of [["#a-modelo", 0], ["#c-a", 0], ["#c-b", 1]]) {
@@ -994,10 +1039,11 @@ async function refrescarModelos() {
   const j = $("#j-modelo");
   j.innerHTML = opciones || `<option value="">(ninguno todavía)</option>`;
   j.value = r.activo;
+  actualizarPensar();
   const guardados = r.modelos.filter((m) => m.clave !== "ultimo");
   $("#lista-modelos").innerHTML = guardados.length
     ? `<div class="scroll"><table class="historial"><tr><th>Nombre</th><th>Examen</th><th>Partidas entrenadas</th><th>Llega a 950</th><th>Objetivo</th><th>Red</th><th>Pista del Bonus</th><th>Guardado</th></tr>` +
-      guardados.map((m) => `<tr><td><b>${m.nombre}</b></td><td>${m.promedio ?? "–"} pts</td><td>${(m.partidas ?? 0).toLocaleString("es-AR")}</td><td>${m.supera_950_pct != null ? m.supera_950_pct + "%" : "–"}</td><td>${textoObjetivo(m.entrenamiento && m.entrenamiento.objetivo)}</td><td>${(m.entrenamiento && m.entrenamiento.oculta) || "–"}</td><td>${(m.pistas && m.pistas.length) ? m.pistas.map((p) => `${p.peso_inicial} → 0 al ${p.fin_pct}%`).join(", ") : "no"}</td><td>${(m.fecha || "").replace("T", " ").slice(0, 16)}</td></tr>`).join("") + "</table></div>"
+      guardados.map((m) => `<tr><td><b>${m.nombre}</b></td><td>${m.promedio ?? "–"} pts</td><td>${(m.partidas ?? 0).toLocaleString("es-AR")}</td><td>${m.supera_950_pct != null ? m.supera_950_pct + "%" : "–"}</td><td>${textoObjetivo(m.entrenamiento && m.entrenamiento.objetivo)}</td><td>${metodoDe(m) === "planilla" ? "nueva" : (m.entrenamiento && m.entrenamiento.oculta) || "–"}</td><td>${(m.pistas && m.pistas.length) ? m.pistas.map((p) => `${p.peso_inicial} → 0 al ${p.fin_pct}%`).join(", ") : "no"}</td><td>${(m.fecha || "").replace("T", " ").slice(0, 16)}</td></tr>`).join("") + "</table></div>"
     : `<p class="gris chico">Todavía no guardaste ninguno.</p>`;
 }
 
@@ -1044,17 +1090,25 @@ function actualizarObjetivo() {
   for (const id of ["#e-pista-peso", "#e-pista-fin"]) $(id).disabled = !$("#e-pista").checked;
 }
 $("#e-desde").addEventListener("change", actualizarTamano);
+const AYUDA_MODO = {
+  planilla: "Aprende cuánto vale cada planilla; los dados los calcula exactos. De cero, con 4 núcleos, pasa los 950 en unos 10 minutos y los 990 en una hora.",
+  normal: "Juega solo y aprende de los resultados. Se queda en unos 850.",
+  aprender: "Juega pensando el turno y la red aprende de lo que decidió. Solo desde un modelo anterior ya entrenado; el objetivo es el del modelo.",
+};
 function actualizarModo() {
-  const aprender = $("#e-modo").value === "aprender";
-  document.querySelectorAll(".solo-normal").forEach((x) => x.classList.toggle("oculto", aprender));
+  const modo = $("#e-modo").value, aprender = modo === "aprender", nuevo = modo === "planilla";
+  document.querySelectorAll(".solo-normal").forEach((x) => x.classList.toggle("oculto", modo !== "normal"));
   document.querySelectorAll(".solo-aprender").forEach((x) => x.classList.toggle("oculto", !aprender));
-  $("#e-modo-ayuda").textContent = aprender
-    ? "Juega pensando el turno y la red aprende de lo que decidió. Solo desde un modelo entrenado; el objetivo es el del modelo."
-    : "Juega solo y aprende de los resultados.";
-  const cero = $("#e-desde").querySelector('[value="cero"]');
-  if (cero) cero.disabled = aprender;
-  if (aprender && $("#e-desde").value === "cero" && $("#e-desde").options.length > 1) {
-    $("#e-desde").selectedIndex = 1;
+  $("#e-modo-ayuda").textContent = AYUDA_MODO[modo];
+  // Cada modo solo puede seguir modelos de su mismo método
+  const desde = $("#e-desde");
+  for (const o of desde.options) {
+    o.disabled = o.value === "cero" ? aprender : (o.dataset.metodo === "planilla") !== nuevo;
+    o.hidden = o.disabled;
+  }
+  if (!desde.selectedOptions[0] || desde.selectedOptions[0].disabled) {
+    const primera = [...desde.options].find((o) => !o.disabled);
+    desde.value = primera ? primera.value : "";
     actualizarTamano();
   }
 }
@@ -1144,6 +1198,21 @@ function barras(titulo, etiquetas, valores) {
     etiquetas.map((e, i) => `<div class="fila-barra"><span>${e}</span><div class="pista"><div style="width:${(100 * valores[i]) / max}%"></div></div><span class="valor">${Math.round((100 * valores[i]) / total)}%</span></div>`).join("") + "</div>";
 }
 
+// La misma mano cambiando un detalle: qué hace y cuánto pierde con las otras opciones
+function situaciones(lista) {
+  let html = `<h3 style="margin:18px 0 6px">Qué hace en ${lista.length} situaciones de prueba</h3>
+    <p class="gris chico" style="margin:0 0 6px">La misma mano cambiando un solo detalle. El número es el puntaje final que espera; al lado de las otras opciones, cuánto perdería.</p>
+    <div class="scroll"><table class="historial"><tr><th>Situación</th><th>Dados</th><th>Tiro</th><th>Lo que hace</th><th>Espera</th><th>Otras opciones</th></tr>`;
+  let pregunta = "";
+  for (const s of lista) {
+    if (s.pregunta !== pregunta) html += `<tr><td colspan="6" style="padding-top:12px"><b>${(pregunta = s.pregunta)}</b></td></tr>`;
+    const [mejor, ...otras] = s.opciones;
+    html += `<tr><td>${s.detalle}</td><td style="white-space:nowrap">${s.dados.join("-")}</td><td>${s.tiro}</td><td><b>${mejor.texto}</b></td><td>${mejor.valor}</td>
+      <td class="gris">${otras.map((o) => `${o.texto} (−${(mejor.valor - o.valor).toFixed(1)})`).join(" · ")}</td></tr>`;
+  }
+  return html + "</table></div>";
+}
+
 function tarjetaAnalisis(c) {
   const e = c.estado || {}, r = e.resultado;
   const fecha = c.nombre.slice(0, 15).replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/, "$3/$2/$1 $4:$5");
@@ -1169,6 +1238,7 @@ function tarjetaAnalisis(c) {
       `</div><div><h3 style="margin:14px 0 6px">Por columna</h3><table class="historial"><tr><th>Columna</th><th>Puntos promedio</th><th>Llega al Bonus</th></tr>` +
       r.columnas.map((col) => `<tr><td>${col.nombre}</td><td>${col.promedio}</td><td>${col.bonus_pct}% de las partidas</td></tr>`).join("") +
       `</table>${histograma(r)}</div></div>`;
+    if (r.situaciones) html += situaciones(r.situaciones);
   } else {
     const [a, b] = r.nombres, [ga, em, gb] = r.victorias, n = r.partidas;
     const pct = (x) => Math.round((100 * x) / n);

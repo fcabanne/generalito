@@ -14,18 +14,22 @@ Contexto para agentes de código (Claude Code y otros) que arrancan una sesión 
 
 > Actualizar esta sección al cerrar cada etapa.
 
-- **Etapa:** 4, v1 agente solitario (las etapas 2 y 3 se dan por cumplidas: Facu prefiere avanzar al modelo antes que revisar partidas a mano).
+- **Etapa:** 5, análisis de su lógica. La 4 está cumplida: `planilla-v1` hace 992,2 ±1,5 en 10.000 partidas fijas, 618 más que el codicioso (las etapas 2 y 3 se dan por cumplidas: Facu prefiere avanzar al modelo antes que revisar partidas a mano).
 - **Hecho:**
   - motor (reglas 1.0) con tests, registro, controles de recursos;
   - interfaz en el navegador (Entrenar, Jugar, Simulaciones);
-  - agente PPO (`generalito/agente/`), con examen periódico contra jugadores de referencia (azar y codicioso);
+  - **entrenamiento principal, "planilla"** (DECISIONES 2026-12-28): la red estima cuántos puntos faltan desde una planilla y los dados se resuelven exactos. Modo "Nuevo (recomendado)" en Entrenar. No se mezcla con los modelos anteriores al seguir entrenando; sí para jugar y comparar;
+  - situaciones de prueba en Análisis (`generalito/situaciones.py`);
+  - app del celular (`celular/`): Consejo, Juega solo y Estrategia. Facu la tiene además como página privada en claude.ai;
+  - agente PPO anterior (`generalito/agente/`), con examen periódico contra jugadores de referencia (azar y codicioso);
   - modelos con nombre desde la interfaz (`modelos/`);
   - pestaña Análisis: qué aprendió un modelo (mapas de calor y estadísticas) y comparación de dos modelos.
   - opciones de entrenamiento: horizonte, exploración, tamaño de la red, Pista del Bonus y objetivo ("Máximo puntaje", "Puntos + premio si llega a X" o "Superar X", este último solo siguiendo un modelo) y calentamiento del valor al cambiar de objetivo.
   - "Pensar el turno" (fase 1, solo para jugar y evaluar): en Análisis, Comparar, Jugar y como examen opcional del entrenamiento. Opción "Tiradas que imagina al pensar": 32 al azar o las 252 exactas (también en Aprender pensando).
   - "Aprender pensando" (fase 2, expert iteration): modo de Entrenar, solo desde un modelo entrenado. Opción de profesor y alumna: una red nueva más grande aprende de las partidas del profesor y piensa ella cuando lo supera.
-- **Propuesta en espera del OK de Facu:** reemplazar PPO por aprender cuánto vale una planilla (DECISIONES 2026-12-28). El prototipo está en `experimentos/valor_planilla/` y hace 992 de promedio contra 943 de v3.0.99 pensando. No está en la interfaz.
-- **Condición de paso de la etapa 4:** superar al codicioso por 100 puntos de promedio. Meta: 950 a 1050 (nivel familia).
+- **Falta para cerrar la etapa 5:** comparar las situaciones de prueba con lo que haría la familia.
+- **Techo estimado:** cerca de 1.000 de promedio. Más entrenamiento casi no suma.
+- **v2 (contra un rival):** no empezada; falta el OK de Facu y definir quién empieza y el orden de turnos.
 - **Cómo prefiere trabajar Facu:** respuestas cortas, sin jerga, sin tareas manuales de revisión. Quiere ver al modelo aprender, no documentos. Para el análisis prefiere datos (gráficos, estadísticas, mapas de calor), no textos generados ni nada que use APIs de AI.
 
 ## Reglas de trabajo
@@ -92,8 +96,14 @@ generalito/
   historial.py          partida que anota cada turno (lo usan mostrar y la interfaz)
   evaluar.py            jugadores de referencia (azar, codicioso) y examen con dados reservados
   analisis.py           estadísticas de un modelo y comparación de dos (solo para mirar)
+  situaciones.py        21 situaciones de prueba para ver cómo decide un modelo nuevo
   agente/
-    codificacion.py     estado → vector (versión 1)
+    turno.py            muchas partidas a la vez, con el turno resuelto exacto (252 tiradas × 3 tiros)
+    red_planilla.py     red del entrenamiento principal, guardar/cargar y JugadorPlanilla
+    entrenar_planilla.py  comando generalito-entrenar-planilla (entrenamiento principal)
+    examinar.py         examen de un modelo nuevo desde la terminal
+    exportar_celular.py pasa un modelo a celular/modelo.js y su análisis a celular/estrategia.js
+    codificacion.py     estado → vector (versión 1, PPO)
     red.py              red PPO, snapshots, probabilidades y elegir
     entrenar.py         comando generalito-entrenar (PPO)
     entornos.py         partidas en paralelo (varios procesos) y recompensa por paso
@@ -106,7 +116,11 @@ generalito/
 Abrir generalito.bat    doble clic en Windows
 Abrir generalito.command  doble clic en Mac/Linux
 experimentos/
-  valor_planilla/       prototipo del entrenamiento nuevo, con su modelo (ver su README)
+  valor_planilla/       mejor promedio posible con solo Baja y Sube (vara del entrenamiento)
+celular/                app del celular: página sola, sin servidor
+  index.html            la página
+  cerebro.js            reglas, red y turno exacto en JavaScript (tiene que coincidir con el motor)
+  modelo.js, estrategia.js  generados por exportar_celular.py: no editar a mano
 tests/
 corridas/               salidas de las corridas (no se versiona)
 modelos/                modelos con nombre (<nombre>.pt + <nombre>.json); sí se versiona
@@ -121,6 +135,9 @@ uv run pytest                 # tests
 uv run ruff format . && uv run ruff check .
 uv run generalito-mostrar --semilla 5
 uv run generalito-simular --partidas 10000 --registrar-cada 1000
+uv run generalito-entrenar-planilla --minutos 50 [--desde modelos/<x>.pt]
+uv run python -m generalito.agente.examinar modelos/<x>.pt --partidas 500
+uv run python -m generalito.agente.exportar_celular modelos/<x>.pt --analisis corridas/<fecha>-analizar/estado.json
 uv run generalito-entrenar --minutos 60 [--desde corridas/<x>/modelo.pt]
 uv run generalito-aprender --desde modelos/<x>.pt --minutos 60
 ```

@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generalito</title>
+<meta name="claude:search" content="Generala de cuatro columnas (Baja, Sube, Desordenada y Servida) para el celular, con un modelo que aprendió solo. En Consejo se cargan los dados de la mesa y dice qué guardar y dónde anotar; en Juega solo el modelo juega una partida entera; en Estrategia se ve qué descubrió. Planilla, dados y paño rojo. Parecido a un anotador de Yahtzee con ayudante.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;
+  --pano:light-dark(#a3192b,#74152a);--hondo:light-dark(#821022,#560d1e);--sobre:#fff;--sobre2:light-dark(#ffdfe2,#f3c6cd);
+  --papel:light-dark(#fff,#14171d);--gris:light-dark(#f0f3fa,#1e222b);--tinta:light-dark(#17213c,#e9ecf5);--suave:light-dark(#56607a,#a5adc0);
+  --linea:light-dark(#d3daea,#333a49);--azul:light-dark(#1d4ed8,#8bb0ff);--celeste:light-dark(#e1e9ff,#23345a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--papel);color:var(--tinta);font:16px/1.45 Rubik,system-ui,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+button{font:inherit;color:inherit;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid var(--azul);outline-offset:2px}
+.pano :focus-visible,header :focus-visible{outline-color:#fff}
+[hidden]{display:none!important}
+header{background:var(--hondo);color:var(--sobre);display:flex;align-items:center;gap:12px;padding:8px 16px}
+h1{font-size:clamp(16px,4.6vw,20px);margin:0;font-weight:700}
+nav{display:flex;gap:2px;margin-left:auto}
+nav button{border:0;background:none;color:var(--sobre2);min-height:44px;padding:0 clamp(4px,2vw,12px);border-radius:10px;font-weight:500;font-size:clamp(14px,3.8vw,16px);white-space:nowrap}
+nav [aria-selected=true]{background:var(--sobre);color:#821022}
+.vista{display:block}
+.pano{background:var(--pano);color:var(--sobre);padding:14px 16px 18px}
+.dentro{max-width:560px;margin:0 auto}
+.marcador{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0 0 12px;font-size:15px;color:var(--sobre2)}
+.marcador b{color:var(--sobre);font-size:26px;font-weight:700;font-variant-numeric:tabular-nums}
+.dados{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-bottom:26px}
+.dado{aspect-ratio:1;border:0;padding:15%;border-radius:22%;background:#fff;box-shadow:0 4px 0 #cfd3dd,0 9px 12px #0004;position:relative;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);place-items:center}
+.dado i{width:72%;aspect-ratio:1;border-radius:50%;background:#17213c}
+.dado.falta{background:none;box-shadow:none;border:2px dashed #fff8}
+.dado.guarda{box-shadow:0 0 0 4px #8bb0ff,0 4px 0 4px #2b56c4,0 11px 12px #0004}
+.dado.guarda::after{content:"guarda";position:absolute;bottom:-25px;left:50%;transform:translateX(-50%);font-size:13px;color:var(--sobre)}
+.dado.nuevo{animation:rodar .32s ease-out}
+@keyframes rodar{from{transform:translateY(-26px) rotate(-70deg);opacity:.2}}
+.tarjeta{background:var(--papel);color:var(--tinta);border-radius:14px;padding:12px}
+.tarjeta p{margin:0 0 8px}.chico{font-size:14px;color:var(--suave)}
+.teclado{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.teclado button{min-height:52px;border:1px solid var(--linea);border-radius:12px;background:var(--gris);font-size:22px;font-weight:700}
+.opcion{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:44px;text-align:left;border:0;border-radius:10px;background:var(--gris);padding:8px 12px;margin-top:6px}
+.opcion span:last-child{flex:none;font-variant-numeric:tabular-nums;font-size:14px;color:var(--suave)}
+.opcion.mejor{background:var(--azul);color:var(--papel);font-weight:700;font-size:18px;min-height:56px;margin-top:0}
+.opcion.mejor span:last-child{color:inherit;font-weight:500}
+.fila{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.boton{min-height:44px;border:1px solid var(--linea);border-radius:10px;background:var(--papel);padding:0 14px;font-weight:500}
+.boton.lleno{background:var(--azul);border-color:var(--azul);color:var(--papel);font-weight:700}
+.boton[aria-pressed=true]{background:var(--celeste);border-color:var(--azul)}
+.boton:disabled{opacity:.5}
+.hoja{padding:14px 16px 32px}
+table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
+th{font-weight:500;font-size:14px;color:var(--suave);padding:4px 2px}
+th:first-child,td:first-child{width:25%;text-align:left}
+td{border-top:1px solid var(--linea);height:38px;padding:2px;text-align:center}
+td:first-child{font-size:14px;color:var(--suave)}
+td.x{color:var(--suave)}td.v{font-weight:500}
+td.recien{background:var(--celeste)}
+td button{width:100%;height:38px;border:1px solid var(--linea);border-radius:8px;background:var(--gris);color:var(--azul);font-size:15px}
+td button.mejor{background:var(--azul);color:var(--papel);border-color:var(--azul);font-weight:700}
+tr.suma td{background:var(--gris);font-size:14px;color:var(--suave);height:32px}
+tr.suma b{color:var(--tinta)}
+#elegir{position:fixed;inset:auto 0 0;background:var(--papel);border-top:3px solid var(--azul);padding:14px 16px max(18px,env(safe-area-inset-bottom));box-shadow:0 -8px 30px #0005;z-index:5}
+.lista{list-style:none;margin:16px 0 0;padding:0}
+.lista li{display:grid;grid-template-columns:2.2em minmax(0,1fr) auto;gap:8px;padding:7px 0;border-top:1px solid var(--linea);font-size:14px}
+.lista span{color:var(--suave)}
+.histo{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--linea);margin-top:14px}
+.histo button{flex:1;height:100%;padding:0;border:0;background:none;display:flex;align-items:flex-end}
+.histo i{display:block;width:100%;border-radius:4px 4px 0 0;background:var(--azul);opacity:.45}
+.histo .si i{opacity:1}
+.ejes{display:flex;justify-content:space-between;font-size:13px;color:var(--suave);margin:4px 0 0}
+#v-estrategia h2{font-size:clamp(28px,8vw,40px);line-height:1.08;margin:0 0 10px;text-wrap:balance}
+#v-estrategia h3{font-size:20px;line-height:1.2;margin:34px 0 10px}
+.halla{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;margin:0;padding:14px 0;border-top:1px solid var(--linea)}
+.halla dt{font-size:30px;white-space:nowrap;font-weight:700;line-height:1.05;color:var(--azul);font-variant-numeric:tabular-nums}
+.halla dd{margin:0}
+.barra{display:grid;grid-template-columns:112px minmax(0,1fr) 3em;gap:14px;align-items:center;margin:8px 0;font-size:15px}
+.barra i{display:block;height:14px;border-radius:0 4px 4px 0;background:var(--azul);min-width:2px}
+.barra b{text-align:right;font-weight:500}
+.calor td:not(:first-child){border:2px solid var(--papel);border-radius:8px;background:color-mix(in oklab,var(--azul) var(--p),var(--gris))}
+.calor td.f{color:var(--papel)}
+details{border-top:1px solid var(--linea)}
+summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"ver";margin-left:auto;color:var(--azul);font-weight:500}
+details[open] summary::after{content:"cerrar"}
+.mini{display:flex;gap:3px;flex:none}
+.mini .dado{width:25px;border-radius:6px;padding:3px;box-shadow:0 0 0 1px #b9c0d0;aspect-ratio:1}
+details .opcion:last-child{margin-bottom:12px}
+@media(min-width:900px){
+  .doble{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:calc(100vh - 60px)}
+  .doble .pano{padding-top:40px}.doble .hoja{padding-top:28px}
+  #elegir{inset:auto auto 24px 50%;transform:translateX(-50%);width:460px;border-radius:14px}
+  #v-estrategia .dentro{max-width:720px}}
+@media(prefers-reduced-motion:reduce){.dado.nuevo{animation:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Generalito</h1>
+  <nav role="tablist" aria-label="Modos">
+    <button role="tab" id="t-consejo" data-v="consejo">Consejo</button>
+    <button role="tab" id="t-solo" data-v="solo">Juega solo</button>
+    <button role="tab" id="t-estrategia" data-v="estrategia">Estrategia</button>
+  </nav>
+</header>
+<main>
+  <section class="vista" id="v-consejo"><div class="doble">
+    <div class="pano"><div class="dentro">
+      <p class="marcador" id="c-marcador"></p>
+      <div class="dados" id="c-dados"></div>
+      <div class="tarjeta" id="c-panel" aria-live="polite"></div>
+    </div></div>
+    <div class="hoja"><div class="dentro">
+      <table id="c-planilla"></table>
+      <div class="fila">
+        <button class="boton" id="c-deshacer">Deshacer</button>
+        <button class="boton" id="c-virtual" aria-pressed="false">Dados del celu</button>
+        <button class="boton" id="c-ver" aria-pressed="true">Ver consejo</button>
+        <button class="boton" id="c-nueva">Partida nueva</button>
+      </div>
+      <p class="chico" id="c-pie"></p>
+    </div></div>
+  </div></section>
+  <section class="vista" id="v-solo" hidden><div class="doble">
+    <div class="pano"><div class="dentro">
+      <p class="marcador" id="s-marcador"></p>
+      <div class="dados" id="s-dados"></div>
+      <div class="tarjeta">
+        <div id="s-panel"></div>
+        <div class="fila">
+          <button class="boton lleno" id="s-jugar">Jugar</button>
+          <button class="boton" id="s-paso">Paso</button>
+          <button class="boton" id="s-final">Al final</button>
+          <button class="boton" id="s-otra">Otra</button>
+        </div>
+        <div class="fila" role="group" aria-label="Velocidad">
+          <button class="boton" data-ritmo="lento">Lento</button>
+          <button class="boton" data-ritmo="normal">Normal</button>
+          <button class="boton" data-ritmo="rapido">Rápido</button>
+        </div>
+      </div>
+    </div></div>
+    <div class="hoja"><div class="dentro">
+      <table id="s-planilla"></table>
+      <ul class="lista" id="s-lista"></ul>
+    </div></div>
+  </div></section>
+  <section class="vista" id="v-estrategia" hidden>
+    <div class="pano"><div class="dentro">
+      <h2 id="e-titulo"></h2>
+      <p id="e-bajada" style="margin:0"></p>
+    </div></div>
+    <div class="hoja"><div class="dentro">
+      <h3 style="margin-top:12px">Puntaje de cada partida</h3>
+      <div id="e-histo"></div>
+      <h3>Lo que descubrió</h3>
+      <div id="e-hallazgos"></div>
+      <h3>Con qué frecuencia llega al Bonus</h3>
+      <div id="e-bonus"></div>
+      <h3>La planilla</h3>
+      <div class="fila" id="e-modos" role="group" aria-label="Qué mostrar" style="margin:0 0 10px"></div>
+      <table class="calor" id="e-calor"></table>
+      <h3>¿Vos qué harías?</h3>
+      <p class="chico" style="margin:0">Pensá tu jugada y después tocá para ver la del modelo. El número es el puntaje final que espera.</p>
+      <div id="e-situaciones"></div>
+    </div></div>
+  </section>
+</main>
+<div id="elegir" role="dialog" aria-label="Anotar en la casilla" hidden></div>
+<script src="cerebro.js"></script>
+<script src="modelo.js"></script>
+<script src="estrategia.js"></script>
+<script>
+{
+const C = Cerebro, $ = (id) => document.getElementById(id);
+C.leerRed(MODELO);
+const CORTAS = ["Baja", "Sube", "Desord.", "Servida"];
+const FILAS = C.CATEGORIAS.map((n) => n.replace("Escalera", "Esc."));
+const PIPS = [[], [4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
+const num = (x, d = 1) => x.toLocaleString("es-AR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const tirarUno = () => 1 + Math.floor(Math.random() * 6);
+const caras = (v) => [...Array(9)].map((_, i) => (PIPS[v].includes(i) ? "<i></i>" : "<b></b>")).join("");
+const nombre = (c, k) => `${C.CATEGORIAS[k]} · ${C.COLUMNAS[c]}`;
+
+let memoria = {};
+function tablasDe(p) { // el turno se resuelve una sola vez
+  const clave = p.join();
+  if (memoria.clave !== clave) memoria = { clave, tablas: C.resolver(p) };
+  return memoria.tablas;
+}
+function texto(o, orden = true) {
+  if (o.tipo === "tirar") {
+    const n = o.guarda.length;
+    return n ? `${orden ? "Guardá" : "Guarda"} ${o.guarda.join("-")} y ${orden ? "tirá" : "tira"} ${5 - n}` : `${orden ? "Tirá" : "Tira"} los 5`;
+  }
+  return o.puntos ? `${orden ? "Anotá" : "Anota"} ${o.puntos} en ${nombre(o.c, o.k)}` : `${orden ? "Tachá" : "Tacha"} ${nombre(o.c, o.k)}`;
+}
+const misma = (a, b) => a.tipo === b.tipo && (a.tipo === "tirar" ? a.guarda.join() === b.guarda.join() : a.c === b.c && a.k === b.k && a.puntos === b.puntos);
+
+function pintarDados(caja, e, alTocar) {
+  caja.innerHTML = e.dados.map((v, i) => `<button class="dado${v ? "" : " falta"}${v && e.guarda[i] ? " guarda" : ""}${v && e.nuevos[i] ? " nuevo" : ""}" data-i="${i}" aria-label="${v ? `Dado ${v}${e.guarda[i] ? ", guardado" : ""}` : "Falta cargar"}"${alTocar ? "" : " disabled"}>${v ? caras(v) : ""}</button>`).join("");
+  if (alTocar) caja.querySelectorAll("button").forEach((b) => b.onclick = () => alTocar(+b.dataset.i));
+  e.nuevos = [0, 0, 0, 0, 0];
+}
+/** legales: dados para mostrar qué se puede anotar en cada casilla; mejor y recien: {c, k}. */
+function pintarPlanilla(tabla, e, { legales, mejor, recien, alTocar } = {}) {
+  let html = `<tr><th></th>${CORTAS.map((c) => `<th>${c}</th>`).join("")}</tr>`;
+  const es = (x, c, k) => x && x.c === c && x.k === k;
+  FILAS.forEach((f, k) => {
+    html += `<tr><td>${f}</td>`;
+    for (let c = 0; c < 4; c++) {
+      const r = e.p[c * 13 + k];
+      if (r >= 0) {
+        const v = C.puntos(e.p, c, k);
+        html += `<td class="${v ? "v" : "x"}${es(recien, c, k) ? " recien" : ""}">${v || "✕"}</td>`;
+      } else if (legales && C.habilitadas(e.p, c).includes(k)) {
+        const v = C.anotable(e.p, c, k, e.dados, e.servido);
+        html += `<td><button data-c="${c}" data-k="${k}"${es(mejor, c, k) ? ' class="mejor"' : ""} aria-label="${v ? `Anotar ${v}` : "Tachar"} en ${nombre(c, k)}">${v || "✕"}</button></td>`;
+      } else html += "<td></td>";
+    }
+    html += "</tr>";
+    if (k === 5) html += `<tr class="suma"><td>Bonus</td>${CORTAS.map((_, c) => { const s = C.sumaNumeros(e.p, c); return `<td>${s >= 60 ? "<b>+30</b>" : `${s}/60`}</td>`; }).join("")}</tr>`;
+  });
+  html += `<tr class="suma"><td>Suma</td>${CORTAS.map((_, c) => `<td><b>${C.subtotal(e.p, c)}</b></td>`).join("")}</tr>`;
+  tabla.innerHTML = html;
+  if (alTocar) tabla.querySelectorAll("button").forEach((b) => b.onclick = () => alTocar(+b.dataset.c, +b.dataset.k));
+}
+const marcador = (e) => {
+  const turno = C.llenas(e.p) + 1;
+  return `<span>${turno > 52 ? "Partida terminada" : `Turno ${turno} de 52, tiro ${e.tiro}`}</span><span><b>${C.total(e.p).toLocaleString("es-AR")}</b> puntos</span>`;
+};
+const turnoNuevo = () => ({ dados: [0, 0, 0, 0, 0], guarda: [0, 0, 0, 0, 0], fijos: [0, 0, 0, 0, 0], toco: false, nuevos: [0, 0, 0, 0, 0], tiro: 1, servido: true });
+
+// --- Consejo ---
+const nueva = (e = {}) => ({ p: C.vacia(), ...turnoNuevo(), virtual: !!e.virtual, consejo: e.consejo !== false, perdido: 0, iguales: 0, decisiones: 0, ultima: "", recien: null });
+let E = nueva(), pila = [], confirmando = false;
+const LLAVE = "generalito-consejo-1";
+function guardarEstado() { try { localStorage.setItem(LLAVE, JSON.stringify({ E, pila })); } catch (x) {} }
+function recordar() { pila.push(JSON.stringify(E)); if (pila.length > 200) pila.shift(); }
+const completos = () => E.dados.every((v) => v);
+const elegidos = () => E.dados.filter((_, i) => E.guarda[i]).sort();
+
+function alCompletar() { // con los 5 dados puestos, propone lo que guardaría el modelo
+  E.guarda = [0, 0, 0, 0, 0]; E.toco = false;
+  const o = C.opciones(E.p, tablasDe(E.p), E.dados, E.tiro, E.servido)[0];
+  if (!E.consejo || o.tipo !== "tirar") return;
+  const faltan = [...o.guarda];
+  E.dados.forEach((v, i) => { const j = faltan.indexOf(v); if (j >= 0) { faltan.splice(j, 1); E.guarda[i] = 1; } });
+}
+function cargar(v) {
+  const i = E.dados.indexOf(0);
+  if (i < 0) return;
+  E.dados[i] = v; E.nuevos[i] = 1;
+  if (completos()) alCompletar();
+  pintar();
+}
+function tirarLosQueFaltan() {
+  E.dados.forEach((v, i) => { if (!v) { E.dados[i] = tirarUno(); E.nuevos[i] = 1; } });
+  alCompletar(); pintar();
+}
+function hacer(o) {
+  const lista = C.opciones(E.p, tablasDe(E.p), E.dados, E.tiro, E.servido), mejor = lista[0];
+  const costo = mejor.valor - lista.find((x) => misma(x, o)).valor;
+  recordar();
+  E.decisiones++; E.perdido += costo;
+  if (costo < 0.05) E.iguales++;
+  E.ultima = costo < 0.05 ? "" : `Tu última jugada costó ${num(costo)}. El modelo: ${texto(mejor, false).replace(/^./, (x) => x.toLowerCase())}.`;
+  if (o.tipo === "anotar") {
+    E.p = C.anotar(E.p, o.c, o.k, o.puntos);
+    Object.assign(E, turnoNuevo(), { recien: { c: o.c, k: o.k } });
+  } else {
+    const quedan = [...o.guarda];
+    E.dados = E.dados.map((v) => { const j = quedan.indexOf(v); if (j < 0) return 0; quedan.splice(j, 1); return v; });
+    E.fijos = E.dados.map((v) => (v ? 1 : 0)); E.guarda = E.fijos.slice(); E.toco = false;
+    E.tiro++; E.servido = !o.guarda.length;
+    if (E.virtual) return cerrarElegir(), tirarLosQueFaltan();
+  }
+  cerrarElegir(); pintar();
+}
+function cerrarElegir() { $("elegir").hidden = true; }
+function abrirElegir(c, k) {
+  const lista = C.opciones(E.p, tablasDe(E.p), E.dados, E.tiro, E.servido);
+  const mias = lista.filter((o) => o.tipo === "anotar" && o.c === c && o.k === k);
+  const caja = $("elegir");
+  caja.innerHTML = `<div class="dentro"><p style="margin:0 0 8px"><b>${nombre(c, k)}</b></p>${mias.map((o, i) => `<button class="opcion${i ? "" : " mejor"}" data-i="${i}"><span>${o.puntos ? `Anotar ${o.puntos}` : "Tachar"}</span><span>${E.consejo ? costo(lista[0], o) : ""}</span></button>`).join("")}<div class="fila"><button class="boton" data-i="-1">Cancelar</button></div></div>`;
+  caja.querySelectorAll("button").forEach((b) => b.onclick = () => (+b.dataset.i < 0 ? cerrarElegir() : hacer(mias[+b.dataset.i])));
+  caja.hidden = false;
+}
+const costo = (mejor, o) => (mejor.valor - o.valor < 0.05 ? `espera ${Math.round(o.valor)}` : `−${num(mejor.valor - o.valor)}`);
+
+function panel(lista) {
+  const caja = $("c-panel"), fin = C.llenas(E.p) === 52;
+  let html = "", opciones = [];
+  if (fin) {
+    html = `<p><b style="font-size:22px">${C.total(E.p).toLocaleString("es-AR")} puntos</b></p><p>Decidiste como el modelo ${E.iguales} de ${E.decisiones} veces. En las otras dejaste ${num(E.perdido, 0)} puntos esperados.</p>`;
+  } else if (!lista) {
+    const n = E.dados.filter((v) => !v).length;
+    html = E.virtual
+      ? `<button class="opcion mejor" id="c-tirar"><span>${n === 5 ? "Tirar los 5" : n === 1 ? "Tirar el que falta" : `Tirar los ${n} que faltan`}</span><span></span></button>`
+      : `<p>${n === 5 ? (E.tiro === 1 ? "Tirá los 5 dados y cargá lo que salió" : "Cargá los 5 dados nuevos") : `Cargá ${n === 1 ? "el dado que falta" : `los ${n} que faltan`}`}</p><div class="teclado">${[1, 2, 3, 4, 5, 6].map((v) => `<button data-n="${v}" aria-label="Salió ${v}">${v}</button>`).join("")}</div>`;
+  } else {
+    if (E.consejo) opciones = lista.slice(0, 3);
+    const mia = E.tiro < 3 && elegidos().length < 5 && lista.find((o) => o.tipo === "tirar" && o.guarda.join() === elegidos().join());
+    if (mia && (E.toco || !E.consejo) && !opciones.some((o) => misma(o, mia))) opciones.push(mia);
+    html = opciones.map((o, i) => `<button class="opcion${i || !E.consejo ? "" : " mejor"}" data-o="${i}"><span>${texto(o)}</span><span>${E.consejo ? costo(lista[0], o) : ""}</span></button>`).join("");
+    html += `<p class="chico" style="margin:10px 0 0">${E.tiro < 3 ? "Tocá los dados para guardar otros, o una casilla para anotar." : "Último tiro: también podés tocar otra casilla."}</p>`;
+  }
+  if (E.ultima) html += `<p class="chico" style="margin:8px 0 0">${E.ultima}</p>`;
+  caja.innerHTML = html;
+  caja.querySelectorAll("[data-n]").forEach((b) => b.onclick = () => cargar(+b.dataset.n));
+  caja.querySelectorAll("[data-o]").forEach((b) => b.onclick = () => hacer(opciones[+b.dataset.o]));
+  if ($("c-tirar")) $("c-tirar").onclick = tirarLosQueFaltan;
+}
+function pintar() {
+  const fin = C.llenas(E.p) === 52, listo = !fin && completos();
+  const lista = listo ? C.opciones(E.p, tablasDe(E.p), E.dados, E.tiro, E.servido) : null;
+  $("c-marcador").innerHTML = marcador(E);
+  pintarDados($("c-dados"), E, fin ? null : (i) => {
+    if (!listo) { if (E.dados[i] && !E.fijos[i]) { E.dados[i] = 0; pintar(); } return; } // borrar uno mal cargado
+    if (E.tiro < 3) { E.guarda[i] = E.guarda[i] ? 0 : 1; E.toco = true; pintar(); }
+  });
+  panel(lista);
+  pintarPlanilla($("c-planilla"), E, { legales: listo, mejor: E.consejo && lista && lista[0].tipo === "anotar" ? lista[0] : null, recien: E.recien, alTocar: abrirElegir });
+  $("c-deshacer").disabled = !pila.length && !sueltos();
+  $("c-deshacer").textContent = sueltos() ? "Corregir dados" : "Deshacer";
+  $("c-virtual").setAttribute("aria-pressed", E.virtual);
+  $("c-ver").setAttribute("aria-pressed", E.consejo);
+  $("c-nueva").textContent = confirmando ? "¿Borrar esta partida?" : "Partida nueva";
+  $("c-pie").textContent = E.decisiones && !fin ? `Hasta ahora decidiste como el modelo ${E.iguales} de ${E.decisiones} veces (${num(E.perdido)} puntos de diferencia).` : "";
+  guardarEstado();
+}
+/** Hay dados cargados a mano en este tiro: lo primero que se deshace es eso, y después la jugada. */
+const sueltos = () => !E.virtual && E.dados.some((v, i) => v && !E.fijos[i]);
+$("c-deshacer").onclick = () => {
+  cerrarElegir();
+  if (sueltos()) {
+    E.dados = E.dados.map((v, i) => (E.fijos[i] ? v : 0));
+    E.guarda = E.fijos.slice();
+  } else if (pila.length) E = { ...JSON.parse(pila.pop()), virtual: E.virtual, consejo: E.consejo, nuevos: [0, 0, 0, 0, 0] };
+  pintar();
+};
+$("c-virtual").onclick = () => { E.virtual = !E.virtual; pintar(); };
+$("c-ver").onclick = () => { E.consejo = !E.consejo; if (completos()) alCompletar(); pintar(); };
+$("c-nueva").onclick = () => {
+  if (C.llenas(E.p) && C.llenas(E.p) < 52 && !confirmando) { confirmando = true; pintar(); setTimeout(() => { confirmando = false; pintar(); }, 4000); return; }
+  confirmando = false; cerrarElegir(); pila = []; E = nueva(E); pintar();
+};
+
+// --- Juega solo ---
+const RITMOS = { lento: [500, 1900, 900], normal: [250, 850, 350], rapido: [30, 110, 30] };
+const partida = () => ({ p: C.vacia(), ...turnoNuevo(), fase: 0, recien: null, lista: [], dice: "" });
+let S = partida(), ritmo = "normal", reloj = null, corriendo = false;
+/** Tres fases: tira, decide (se ve qué va a hacer) y lo hace. */
+function avanzar() {
+  if (C.llenas(S.p) === 52) return false;
+  if (S.fase === 0) {
+    S.dados = S.dados.map((v, i) => { if (v) return v; S.nuevos[i] = 1; return tirarUno(); });
+    S.guarda = [0, 0, 0, 0, 0]; S.dice = ""; S.fase = 1;
+  } else if (S.fase === 1) {
+    S.jugada = C.opciones(S.p, tablasDe(S.p), S.dados, S.tiro, S.servido)[0];
+    S.dice = `<b>${texto(S.jugada, false)}</b><br><span class="chico">Espera terminar en ${Math.round(S.jugada.valor)}</span>`;
+    if (S.jugada.tipo === "tirar") {
+      const faltan = [...S.jugada.guarda];
+      S.guarda = S.dados.map((v) => { const j = faltan.indexOf(v); if (j < 0) return 0; faltan.splice(j, 1); return 1; });
+    }
+    S.fase = 2;
+  } else {
+    const o = S.jugada;
+    if (o.tipo === "anotar") {
+      S.lista.unshift([C.llenas(S.p) + 1, S.dados.slice().sort().join("-"), nombre(o.c, o.k), o.puntos || "✕"]);
+      S.p = C.anotar(S.p, o.c, o.k, o.puntos);
+      Object.assign(S, turnoNuevo(), { recien: { c: o.c, k: o.k } });
+    } else {
+      S.dados = S.dados.map((v, i) => (S.guarda[i] ? v : 0));
+      S.tiro++; S.servido = !o.guarda.length;
+    }
+    S.fase = 0;
+  }
+  return C.llenas(S.p) < 52;
+}
+function pintarSolo() {
+  const fin = C.llenas(S.p) === 52, total = C.total(S.p);
+  $("s-marcador").innerHTML = marcador(S);
+  pintarDados($("s-dados"), S);
+  $("s-panel").innerHTML = fin
+    ? `<p><b style="font-size:22px">${total.toLocaleString("es-AR")} puntos</b><br>${comparar(total)}</p>${histograma(total)}`
+    : `<div style="min-height:3em">${S.dice || (C.llenas(S.p) || S.dados[0] ? "" : "Mirá cómo juega una partida entera: decide todo solo, sin ayuda.")}</div>`;
+  conectarHistograma($("s-panel"));
+  pintarPlanilla($("s-planilla"), S, { recien: S.recien });
+  $("s-lista").innerHTML = S.lista.map((l) => `<li><span>${l[0]}</span><div>${l[2]}<br><span>${l[1]}</span></div><b>${l[3]}</b></li>`).join("");
+  $("s-jugar").textContent = corriendo ? "Pausa" : fin ? "Otra partida" : C.llenas(S.p) || S.fase ? "Seguir" : "Jugar";
+  $("s-paso").hidden = $("s-final").hidden = $("s-otra").hidden = $("s-dados").hidden = fin;
+  document.querySelectorAll("[data-ritmo]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ritmo === ritmo));
+}
+function parar() { corriendo = false; clearTimeout(reloj); }
+function seguir() {
+  const fase = S.fase, sigue = avanzar();
+  if (!sigue) parar();
+  pintarSolo();
+  if (corriendo) reloj = setTimeout(seguir, RITMOS[ritmo][fase]);
+}
+$("s-jugar").onclick = () => {
+  if (corriendo) { parar(); return pintarSolo(); }
+  if (C.llenas(S.p) === 52) S = partida();
+  corriendo = true; seguir();
+};
+$("s-paso").onclick = () => { parar(); if (S.fase === 0) avanzar(); avanzar(); if (S.fase === 0) { if (C.llenas(S.p) < 52) avanzar(), avanzar(); } pintarSolo(); };
+$("s-otra").onclick = () => { parar(); S = partida(); pintarSolo(); };
+$("s-final").onclick = () => {
+  parar(); corriendo = true;
+  (function tanda() { // de a poco, para que la pantalla responda
+    const hasta = performance.now() + 60;
+    let sigue = true;
+    while (sigue && performance.now() < hasta) sigue = avanzar();
+    if (!corriendo) return;
+    if (!sigue) parar();
+    pintarSolo();
+    if (sigue) reloj = setTimeout(tanda, 0);
+  })();
+};
+document.querySelectorAll("[data-ritmo]").forEach((b) => b.onclick = () => { ritmo = b.dataset.ritmo; pintarSolo(); });
+
+// --- Estrategia ---
+const R = ESTRATEGIA, ANCHO = R.histograma.ancho;
+const tramos = Object.entries(R.histograma.conteos).map(([x, n]) => [+x, n]);
+function comparar(total) {
+  const abajo = tramos.reduce((s, [x, n]) => s + n * Math.min(1, Math.max(0, (total - x) / ANCHO)), 0) / R.partidas;
+  return `Mejor que ${Math.round(abajo * 100)} de cada 100 partidas suyas.`;
+}
+function histograma(marca) {
+  const max = Math.max(...tramos.map((t) => t[1])), desde = tramos[0][0], hasta = tramos[tramos.length - 1][0] + ANCHO;
+  const barras = tramos.map(([x, n]) => {
+    const si = marca === undefined ? x >= 950 : marca >= x && marca < x + ANCHO;
+    const dicho = `${x} a ${x + ANCHO - 1} puntos: ${num((100 * n) / R.partidas)}% de las partidas`;
+    return `<button class="${si ? "si" : ""}" title="${dicho}" aria-label="${dicho}"><i style="height:${Math.max(1.5, (100 * n) / max)}%"></i></button>`;
+  }).join("");
+  return `<div class="histo">${barras}</div><p class="ejes"><span>${desde}</span><span class="dicho">${marca === undefined ? "En fuerte: 950 o más" : "En fuerte: esta partida"}</span><span>${hasta}</span></p>`;
+}
+function conectarHistograma(caja) {
+  caja.querySelectorAll(".histo button").forEach((b) => b.onclick = b.onpointerenter = () => { caja.querySelector(".dicho").textContent = b.title; });
+}
+const fila = (n) => R.categorias.indexOf(n), tach = (n, c) => R.tachada_pct[fila(n)][c];
+$("e-titulo").textContent = `Promedia ${Math.round(R.promedio)} puntos y llega a 950 en ${Math.round(R.supera[0].pct / 10)} de cada 10 partidas`;
+$("e-bajada").textContent = `Nadie le enseñó a jugar. Esto sale de mirar ${R.partidas.toLocaleString("es-AR")} partidas suyas.`;
+$("e-histo").innerHTML = histograma(); conectarHistograma($("e-histo"));
+const tachadas = R.tachada_por_tiro.flat().reduce((s, t) => [s[0] + t[0], s[1] + t[1], s[2] + t[2]], [0, 0, 0]);
+const vueltas = R.dados_guardados.reduce((a, b) => a + b), escaleras = [0, 1].flatMap((c) => [tach("Escalera 1-5", c), tach("Escalera 2-6", c)]);
+const media = (n) => Math.round(R.puntos[fila(n)].reduce((a, b) => a + b) / 4);
+$("e-hallazgos").innerHTML = [
+  [`${Math.round(tach("Generala", 1))}%`, `de las veces tacha la Generala de Sube, y lo hace en el turno ${Math.round(R.turno_medio[fila("Generala")][1])}. Es la que traba la columna: la entrega para usar las otras 12 cuanto antes.`],
+  [`${Math.round(tach("Generala", 3))}%`, `de las veces tacha la Generala de Servida. Junto con el 1 de Servida (${Math.round(tach("1", 3))}%), es lo que entrega cuando no sale nada.`],
+  [`${Math.round(escaleras.reduce((a, b) => a + b) / 4)}%`, `de las escaleras de Baja y Sube terminan tachadas: valen 20 y no las persigue. El Full y el Póker de esas columnas casi nunca los pierde.`],
+  [`${tachadas[0] + tachadas[1]}`, `tachadas antes del tercer tiro, sobre ${tachadas.reduce((a, b) => a + b).toLocaleString("es-AR")}. Siempre gasta los tres tiros antes de entregar una casilla.`],
+  [`${media("Menor")} y ${media("Mayor")}`, `es lo que anota en promedio en Menor y Mayor. No busca un Menor bajo: le alcanza con que quede debajo del Mayor.`],
+  [`1 de ${Math.round(vueltas / R.dados_guardados[0])}`, `veces que vuelve a tirar, tira los cinco. Con 1-2-3-4-6 de primera no busca la escalera: tira todo, por si sale algo servido.`],
+].map(([n, t]) => `<dl class="halla"><dt>${n}</dt><dd>${t}</dd></dl>`).join("");
+$("e-bonus").innerHTML = R.columnas.map((c) => `<div class="barra"><span>${c.nombre}</span><i style="width:${c.bonus_pct}%"></i><b>${Math.round(c.bonus_pct)}%</b></div>`).join("");
+const MODOS = { tachada_pct: ["Cuánto la tacha", 100, "%"], puntos: ["Puntos", 62, ""], turno_medio: ["En qué turno", 52, ""] };
+function calor(modo) {
+  const [, max, sufijo] = MODOS[modo];
+  $("e-modos").innerHTML = Object.entries(MODOS).map(([m, [t]]) => `<button class="boton" data-m="${m}" aria-pressed="${m === modo}">${t}</button>`).join("");
+  $("e-modos").querySelectorAll("button").forEach((b) => b.onclick = () => calor(b.dataset.m));
+  $("e-calor").innerHTML = `<tr><th></th>${CORTAS.map((c) => `<th>${c}</th>`).join("")}</tr>` + FILAS.map((f, k) => `<tr><td>${f}</td>${R[modo][k].map((v) => { const p = Math.min(100, (100 * v) / max); return `<td class="${p > 72 ? "f" : ""}" style="--p:${p}%">${Math.round(v)}${sufijo}</td>`; }).join("")}</tr>`).join("");
+}
+calor("tachada_pct");
+let pregunta = "";
+$("e-situaciones").innerHTML = R.situaciones.map((s) => {
+  const titulo = s.pregunta === pregunta ? "" : `<p style="margin:22px 0 6px;font-weight:700">${(pregunta = s.pregunta)}</p>`;
+  const [mejor, ...otras] = s.opciones;
+  return `${titulo}<details><summary><span class="mini">${s.dados.map((v) => `<span class="dado">${caras(v)}</span>`).join("")}</span><span>${s.detalle}</span></summary><div class="opcion mejor"><span>${mejor.texto}</span><span>${num(mejor.valor)}</span></div>${otras.map((o) => `<div class="opcion"><span>${o.texto}</span><span>−${num(mejor.valor - o.valor)}</span></div>`).join("")}</details>`;
+}).join("");
+
+// --- Pestañas y arranque ---
+function ver(v) {
+  for (const b of document.querySelectorAll("nav button")) b.setAttribute("aria-selected", b.dataset.v === v);
+  for (const x of ["consejo", "solo", "estrategia"]) $("v-" + x).hidden = x !== v;
+  cerrarElegir();
+  if (v !== "solo" && corriendo) { parar(); pintarSolo(); }
+  scrollTo(0, 0);
+  try { localStorage.setItem("generalito-vista", v); } catch (x) {}
+}
+document.querySelectorAll("nav button").forEach((b) => b.onclick = () => ver(b.dataset.v));
+function arrancar(previo) {
+  let vista = "consejo";
+  try {
+    previo = previo && previo.E ? previo : JSON.parse(localStorage.getItem(LLAVE));
+    vista = localStorage.getItem("generalito-vista") || vista;
+  } catch (x) {}
+  if (previo && previo.E && previo.E.p.length === 52) { E = previo.E; pila = previo.pila || []; }
+  pintar(); pintarSolo(); ver($("v-" + vista) ? vista : "consejo");
+}
+const caliente = window.claude && window.claude.hot;
+if (caliente && caliente.snapshot) caliente.snapshot(() => ({ E, pila }));
+if (caliente && caliente.ready) caliente.ready(arrancar); else arrancar(caliente && caliente.data);
+}
+</script>
+</body>
+</html>

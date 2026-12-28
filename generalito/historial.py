@@ -11,6 +11,19 @@ def texto_dados(dados) -> str:
     return "-".join(str(d) for d in dados)
 
 
+def texto_jugada(partida: Partida, jugada: int) -> str:
+    """La jugada en palabras, para mostrarla antes de hacerla."""
+    accion = decodificar(jugada)
+    if not isinstance(accion, Anotar):
+        if not accion.guardar:
+            return "Tirar los 5"
+        return f"Guardar {texto_dados(partida.dados[i] for i in accion.guardar)} y tirar el resto"
+    casilla = f"{NOMBRES[accion.categoria]} en {NOMBRES_COLUMNAS[accion.columna]}"
+    if accion.tachar:
+        return f"Tachar {casilla}"
+    return f"Anotar {dict(partida.anotaciones_legales())[jugada]} en {casilla}"
+
+
 class PartidaConHistorial:
     def __init__(self, fuente: FuenteDados) -> None:
         self.partida = Partida(fuente)

@@ -245,3 +245,77 @@ def test_entrenar_con_horizonte(tmp_path):
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+def _esperar(url, segundos=90):
+    """La última corrida, cuando termina."""
+    for _ in range(segundos * 5):
+        _, corridas = pedir(url, "/api/corridas")
+        if corridas[0]["situacion"] != "corriendo":
+            break
+        time.sleep(0.2)
+    return corridas[0]
+
+
+def test_entrenamiento_nuevo_desde_la_interfaz(tmp_path):
+    """Entrenar, guardar, jugar y analizar con el modo "planilla", junto a un modelo viejo."""
+    pytest.importorskip("torch")
+    from generalito.agente.red import Red, guardar_snapshot
+
+    modelos = tmp_path / "modelos"
+    guardar_snapshot(Red(16), modelos / "viejo.pt", {})
+    (modelos / "viejo.json").write_text(json.dumps({"nombre": "viejo", "promedio": 500}))
+    servidor = crear_servidor(0, tmp_path / "corridas", modelos)
+    threading.Thread(target=servidor.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{servidor.server_address[1]}"
+    try:
+        # Recién bajado: hay modelos guardados pero ningún entrenamiento propio
+        _, r = pedir(url, "/api/modelos")
+        assert r["activo"] == "viejo"
+        _, p = pedir(url, "/api/partidas", {"semilla": 1})
+        codigo, s = pedir(url, f"/api/partidas/{p['id']}/sugerencia")
+        assert codigo == 200 and s["modelo"] == "viejo" and s["opciones"]
+
+        pedido = {"minutos": 0.05, "hilos": 1, "max_cpu": 100, "modo": "planilla"}
+        pedido["partidas_examen"] = 20
+        codigo, error = pedir(url, "/api/entrenamientos", {**pedido, "desde": "viejo"})
+        assert codigo == 400 and "de cero" in error["error"]
+        codigo, _ = pedir(url, "/api/entrenamientos", pedido)
+        assert codigo == 200
+        c = _esperar(url)
+        assert c["situacion"] == "terminada" and c["config"]["metodo"] == "planilla"
+        assert c["estado"]["mejor_evaluacion"] is not None
+
+        codigo, meta = pedir(url, "/api/modelos", {"nombre": "nuevo"})
+        assert codigo == 200 and meta["entrenamiento"]["metodo"] == "planilla"
+        for modo in ("normal", "aprender"):
+            codigo, error = pedir(
+                url, "/api/entrenamientos", {**pedido, "modo": modo, "desde": "nuevo"}
+            )
+            assert codigo == 400 and "entrenamiento nuevo" in error["error"]
+
+        # Jugar: siempre calcula el turno, aunque no se pida "pensar"
+        pedir(url, "/api/modelos/activo", {"clave": "nuevo"})
+        _, p = pedir(url, "/api/partidas", {"semilla": 1})
+        _, s = pedir(url, f"/api/partidas/{p['id']}/sugerencia")
+        assert s["exacto"] and len(s["opciones"]) == 3
+        valores = [o["valor"] for o in s["opciones"]]
+        assert valores == sorted(valores, reverse=True)
+        _, p = pedir(url, f"/api/partidas/{p['id']}/modelo", {"hasta": "fin"})
+        assert p["terminada"]
+
+        # Analizar trae las situaciones de prueba; comparar contra uno viejo también anda
+        analizar = {"tipo": "analizar", "modelos": ["nuevo"], "partidas": 100, "hilos": 1}
+        codigo, r = pedir(url, "/api/analisis", analizar)
+        assert codigo == 200, r
+        r = _esperar(url)["estado"]["resultado"]
+        assert r["partidas"] == 100 and all(s["opciones"] for s in r["situaciones"])
+        comparar = {**analizar, "tipo": "comparar", "modelos": ["nuevo", "nuevo"]}
+        codigo, _ = pedir(url, "/api/analisis", {**comparar, "pensar": [False, True]})
+        assert codigo == 400
+        codigo, r = pedir(url, "/api/analisis", {**comparar, "modelos": ["nuevo", "viejo"]})
+        assert codigo == 200, r
+        assert _esperar(url)["situacion"] == "terminada"
+    finally:
+        servidor.shutdown()
+        servidor.server_close()

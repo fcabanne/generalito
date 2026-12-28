@@ -71,12 +71,16 @@ def main(argv: list[str] | None = None) -> int:
 
     from generalito.agente.codificacion import TAMANO_ESTADO, codificar
     from generalito.agente.red import cargar_snapshot
+    from generalito.agente.red_planilla import JugadorPlanilla, es_de_planilla
     from generalito.motor import CANTIDAD_JUGADAS, FuenteReservada, Partida
     from generalito.motor.categorias import NOMBRES, Categoria
     from generalito.motor.jugadas import Anotar, decodificar
     from generalito.motor.planilla import NOMBRES_COLUMNAS, Columna, Planilla
 
-    torch.set_num_threads(1)
+    # Los modelos nuevos resuelven el turno siempre: "pensar" es solo de los anteriores
+    nuevos = [es_de_planilla(m) for m in args.modelo]
+    pensar = [p and not nuevo for p, nuevo in zip(pensar, nuevos, strict=True)]
+    torch.set_num_threads(max(1, args.hilos) if any(nuevos) else 1)
     nombres = args.nombre + [m.stem for m in args.modelo[len(args.nombre) :]]
     carpeta = args.carpeta or Path("corridas") / datetime.now().strftime(
         f"%Y%m%d-%H%M%S-{args.tipo}"
@@ -94,8 +98,10 @@ def main(argv: list[str] | None = None) -> int:
         "limites": limites.como_dict(),
     }
     (carpeta / "config.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
-    cargados = [cargar_snapshot(m) for m in args.modelo]
-    redes = [red for red, _ in cargados]
+    cargados = [
+        (JugadorPlanilla.desde(m), None) if nuevo else cargar_snapshot(m)
+        for m, nuevo in zip(args.modelo, nuevos, strict=True)
+    ]
     # Umbrales a informar: 950 siempre, más el X de cada modelo entrenado para superarlo
     from generalito.evaluar import SEMILLA_EVALUACION, UMBRAL_REFERENCIA, porcentaje_que_supera
 
@@ -114,44 +120,72 @@ def main(argv: list[str] | None = None) -> int:
         (carpeta / "estado.json").write_text(json.dumps(estado), encoding="utf-8")
 
     @torch.no_grad()
-    def jugar(red, otra=None, al_avanzar=None):
-        """Juega todas las partidas a la vez. Devuelve los juegos y, si hay `otra`,
-        en cada decisión anota qué habría elegido la otra red."""
-        n = args.partidas
-        juegos = [Partida(FuenteReservada(semilla, i)) for i in range(n)]
+    def elegir(k: int, juegos: list) -> list[int]:
+        """Qué juega el modelo k (sin pensar, si es de los anteriores) en cada partida."""
+        modelo = cargados[k][0]
+        if nuevos[k]:
+            return modelo.elegir_lote(juegos)
+        estados = np.zeros((len(juegos), TAMANO_ESTADO), dtype=np.float32)
+        mascaras = np.zeros((len(juegos), CANTIDAD_JUGADAS), dtype=bool)
+        for j, p in enumerate(juegos):
+            codificar(p, estados[j])
+            mascaras[j] = p.mascara_legal()
+        return modelo(torch.from_numpy(estados), torch.from_numpy(mascaras))[0].argmax(-1).tolist()
+
+    def jugar(k: int, otra: int | None, al_avanzar):
+        """Juega todas las partidas a la vez. Devuelve los juegos, las decisiones y, si hay
+        `otra`, las veces que ese otro modelo habría elegido distinto."""
+        juegos = [Partida(FuenteReservada(semilla, i)) for i in range(args.partidas)]
         decisiones = []  # (partida, turno, tiro, dados, jugada, valor anotado o None)
         distintas = []
-        estados = np.zeros((n, TAMANO_ESTADO), dtype=np.float32)
-        mascaras = np.zeros((n, CANTIDAD_JUGADAS), dtype=bool)
-        activos = list(range(n))
+        activos = list(range(args.partidas))
         paso = 0
         while activos:
-            k = len(activos)
-            for j, i in enumerate(activos):
-                codificar(juegos[i], estados[j])
-                mascaras[j] = juegos[i].mascara_legal()
-            e, m = torch.from_numpy(estados[:k]), torch.from_numpy(mascaras[:k])
-            elegidas = red(e, m)[0].argmax(-1).tolist()
-            de_la_otra = otra(e, m)[0].argmax(-1).tolist() if otra is not None else None
-            for j, i in enumerate(activos):
-                p = juegos[i]
-                jugada = elegidas[j]
+            en_juego = [juegos[i] for i in activos]
+            elegidas = elegir(k, en_juego)
+            de_la_otra = elegir(otra, en_juego) if otra is not None else elegidas
+            for i, p, jugada, alternativa in zip(
+                activos, en_juego, elegidas, de_la_otra, strict=True
+            ):
                 contexto = (i, p.turno, p.tiro, p.dados)
-                if de_la_otra is not None and de_la_otra[j] != jugada:
-                    distintas.append((*contexto, jugada, de_la_otra[j]))
+                if not misma_jugada(p.dados, jugada, alternativa):
+                    distintas.append((*contexto, jugada, alternativa))
                 p.aplicar(jugada)
                 accion = decodificar(jugada)
                 valor = None
                 if isinstance(accion, Anotar):
                     valor = p.planilla.valor(accion.columna, accion.categoria)
-                decisiones.append((i, contexto[1], contexto[2], contexto[3], jugada, valor))
+                decisiones.append((*contexto, jugada, valor))
             activos = [i for i in activos if not juegos[i].terminada]
             paso += 1
-            if al_avanzar is not None:
-                motivo = al_avanzar(paso)
-                if motivo:
-                    raise InterruptedError(motivo)
+            if motivo := al_avanzar(paso):
+                raise InterruptedError(motivo)
         return juegos, decisiones, distintas
+
+    def misma_jugada(dados, a: int, b: int) -> bool:
+        """Guardar "el primer 5" o "el segundo 5" es la misma jugada."""
+        if a == b:
+            return True
+        x, y = decodificar(a), decodificar(b)
+        if isinstance(x, Anotar) or isinstance(y, Anotar):
+            return False
+        return sorted(dados[i] for i in x.guardar) == sorted(dados[i] for i in y.guardar)
+
+    def preguntar(k: int, decisiones: list) -> list:
+        """Repite partidas ya jugadas y anota dónde el modelo k habría elegido distinto."""
+        jugadas: dict[int, list] = {}
+        for i, *_, jugada, _ in decisiones:
+            jugadas.setdefault(i, []).append(jugada)
+        juegos = {i: Partida(FuenteReservada(semilla, i)) for i in jugadas}
+        distintas, paso = [], 0
+        while activos := [i for i in juegos if not juegos[i].terminada]:
+            for i, otra in zip(activos, elegir(k, [juegos[i] for i in activos]), strict=True):
+                p, jugada = juegos[i], jugadas[i][paso]
+                if not misma_jugada(p.dados, jugada, otra):
+                    distintas.append((i, p.turno, p.tiro, p.dados, jugada, otra))
+                p.aplicar(jugada)
+            paso += 1
+        return distintas
 
     def progreso(etapa: str, total_pasos: int = 160):
         def al_avanzar(paso: int) -> str | None:
@@ -176,13 +210,14 @@ def main(argv: list[str] | None = None) -> int:
 
         if not pensar[k] and (otra is None or not pensar[otra]):
             inicio = time.perf_counter()
-            juegos, decisiones, distintas = jugar(
-                redes[k], redes[otra] if otra is not None else None, progreso(etapa)
-            )
+            juegos, decisiones, distintas = jugar(k, otra, progreso(etapa))
             segundos = (time.perf_counter() - inicio) / max(1, len(juegos))
             partidas = [{"total": p.total(), "casillas": p.planilla.casillas} for p in juegos]
             return partidas, decisiones, distintas, segundos
         from generalito.agente.pensar import jugar_en_paralelo
+
+        aparte = otra if otra is not None and nuevos[otra] else None  # se le pregunta después
+        otra = None if aparte is not None else otra
 
         def spec(i: int) -> dict:
             return {"ruta": str(args.modelo[i]), "pensar": pensar[i], "muestras": args.muestras}
@@ -208,7 +243,14 @@ def main(argv: list[str] | None = None) -> int:
             al_avanzar,
         )
         decisiones = [(r["indice"], *d) for r in resultados for d in r["decisiones"]]
-        distintas = [(r["indice"], *d) for r in resultados for d in r["distintas"]]
+        distintas = [
+            (r["indice"], *d)
+            for r in resultados
+            for d in r["distintas"]
+            if not misma_jugada(d[2], d[3], d[4])
+        ]
+        if aparte is not None:
+            distintas = preguntar(aparte, decisiones)
         segundos = statistics.fmean(r["segundos"] for r in resultados)
         return resultados, decisiones, distintas, segundos
 
@@ -297,6 +339,10 @@ def main(argv: list[str] | None = None) -> int:
                     {"umbral": u, "pct": porcentaje_que_supera(totales, u)} for u in umbrales
                 ],
             }
+            if nuevos[0]:
+                from generalito.situaciones import resolver
+
+                resultado["situaciones"] = resolver(cargados[0][0])
         else:
             if pensar[1] and not pensar[0]:
                 # Pensar es lo lento: juega una sola vez el que piensa y en sus mismas

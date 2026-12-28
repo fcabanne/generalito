@@ -1,7 +1,7 @@
 """El juego en lotes: muchas partidas a la vez, con el turno resuelto de forma exacta.
 
-Mismas reglas que `generalito.motor` (`examen.py --verificar` lo comprueba jugada por
-jugada). Una planilla es un vector de 52 casillas con la "ranura" anotada en cada una
+Mismas reglas que `generalito.motor` (`tests/test_red_planilla.py` lo comprueba jugada
+por jugada). Una planilla es un vector de 52 casillas con la "ranura" anotada en cada una
 (-1 = libre). Las ranuras son los resultados posibles de una casilla: por ejemplo, el 4
 puede quedar en X, 4, 8, 12, 16 o 20. Hay 115 por columna y 460 en total.
 """

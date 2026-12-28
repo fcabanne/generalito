@@ -7,7 +7,15 @@ adelante. Da la vara para saber si el entrenamiento encuentra el techo cuando ex
 """
 
 import torch
-from juego import ILEGAL, PRIMERA, RANURA_CATEGORIA, RANURA_PUNTOS, RANURAS, Juego
+
+from generalito.agente.turno import (
+    ILEGAL,
+    PRIMERA,
+    RANURA_CATEGORIA,
+    RANURA_PUNTOS,
+    RANURAS,
+    Juego,
+)
 
 NINGUNO = 0  # valor de Menor/Mayor que no restringe (libre, tachado o ya sin uso)
 

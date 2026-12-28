@@ -26,7 +26,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import psutil
 
-from generalito.historial import PartidaConHistorial
+from generalito.historial import PartidaConHistorial, texto_jugada
 from generalito.motor import FuenteAzar, JugadaIlegal
 from generalito.motor.categorias import NOMBRES, Categoria
 from generalito.motor.jugadas import anotar
@@ -39,6 +39,7 @@ TAMANOS_RED = (256, 512, 1024)
 MUESTRAS_DEFECTO = 32  # igual que en generalito/agente/pensar.py (no se importa: es pesado)
 LAMBDA_GAE_DEFECTO = 0.95  # los mismos valores por defecto que generalito-entrenar
 ENTROPIA_DEFECTO = 0.01
+PLANILLA = "planilla"  # el entrenamiento principal (METODO en generalito/agente/red_planilla.py)
 
 
 # --- Partidas interactivas ---
@@ -270,13 +271,53 @@ class Corridas:
         nombre = datetime.now().strftime("%Y%m%d-%H%M%S-aprender")
         return self._ejecutar(nombre, provisoria, "generalito.agente.aprender", args)
 
-    def entrenar(self, pedido: dict) -> str:
-        if pedido.get("modo") == "aprender":
-            return self.aprender_pensando(pedido)
+    def entrenar_planilla(self, pedido: dict) -> str:
+        """El entrenamiento principal: aprender cuánto vale una planilla."""
         d = Limites()
+        minutos = float(pedido.get("minutos", 60))
+        hilos = int(pedido.get("hilos", d.hilos_cpu))
+        clave = pedido.get("desde", "cero")
+        desde = None if clave == "cero" else str(self.catalogo.ruta(clave))
+        args = [
+            "--minutos", str(minutos),
+            "--hilos", str(hilos),
+            "--max-cpu", str(float(pedido.get("max_cpu", d.max_cpu_sistema))),
+            "--evaluar-cada-min", str(max(1.0, min(10.0, minutos / 10))),
+            "--partidas-examen", str(int(pedido.get("partidas_examen", 500))),
+        ]  # fmt: skip
+        if desde:
+            args += ["--desde", desde]
+        provisoria = {
+            "programa": "entrenar",
+            "jugador": "agente",
+            "metodo": PLANILLA,
+            "desde": desde,
+            "parametros": {"hilos": hilos},
+            "limites": {"max_partidas": None, "max_minutos": minutos},
+        }
+        nombre = datetime.now().strftime("%Y%m%d-%H%M%S-planilla")
+        return self._ejecutar(nombre, provisoria, "generalito.agente.entrenar_planilla", args)
+
+    def entrenar(self, pedido: dict) -> str:
         minutos = float(pedido.get("minutos", 60))
         if not 0 < minutos <= 7 * 24 * 60:
             raise ValueError("Los minutos tienen que estar entre 1 y una semana")
+        modo = pedido.get("modo")
+        desde_clave = pedido.get("desde", "cero")
+        if desde_clave != "cero":
+            es_nuevo = self.catalogo.metodo(desde_clave) == PLANILLA
+            if es_nuevo and modo != PLANILLA:
+                raise ValueError("Ese modelo solo puede seguir con el entrenamiento nuevo.")
+            if modo == PLANILLA and not es_nuevo:
+                raise ValueError(
+                    "Los modelos anteriores no se pueden seguir con el entrenamiento nuevo:"
+                    " empezá de cero."
+                )
+        if modo == PLANILLA:
+            return self.entrenar_planilla(pedido)
+        if modo == "aprender":
+            return self.aprender_pensando(pedido)
+        d = Limites()
         lambda_gae = pedido.get("lambda_gae")
         lambda_gae = LAMBDA_GAE_DEFECTO if lambda_gae in (None, "") else float(lambda_gae)
         if not 0.5 <= lambda_gae <= 1.0:
@@ -386,6 +427,11 @@ class Corridas:
         if tipo == "comparar" and claves[0] == claves[1] and pensar[0] == pensar[1]:
             raise ValueError("Elegí dos modelos distintos (o el mismo, pensando y sin pensar).")
         modelos = [self.catalogo.buscar(c) for c in claves]
+        # Los modelos nuevos ya calculan el turno exacto: "pensar" no les cambia nada
+        nuevos = [self.catalogo.metodo(c) == PLANILLA for c in claves]
+        if tipo == "comparar" and claves[0] == claves[1] and nuevos[0]:
+            raise ValueError("Ese modelo siempre calcula el turno: elegí otro para comparar.")
+        pensar = [p and not n for p, n in zip(pensar, nuevos, strict=True)]
         examen = bool(pedido.get("examen"))
         # Pensar es mucho más lento: por defecto, menos partidas
         defecto = 500 if examen or any(pensar) else 2000
@@ -447,6 +493,7 @@ class Corridas:
                 "partidas": mejor.get("partidas"),
                 "supera_950_pct": mejor.get("supera_950_pct"),
                 "corrida": ruta.name,
+                "entrenamiento": estado.get("entrenamiento"),
             }
         return None
 
@@ -515,6 +562,10 @@ class Catalogo:
     def ruta(self, clave: str) -> Path:
         return Path(self.buscar(clave)["ruta"])
 
+    def metodo(self, clave: str) -> str | None:
+        """ "planilla" si es del entrenamiento nuevo; None si es de los anteriores."""
+        return (self.buscar(clave).get("entrenamiento") or {}).get("metodo")
+
     def guardar(self, nombre: str) -> dict:
         nombre = nombre.strip()
         if not NOMBRE_VALIDO.match(nombre) or nombre == "ultimo":
@@ -552,19 +603,31 @@ class Catalogo:
         self.buscar(clave)
         self.activo = clave
 
+    def clave_activa(self) -> str | None:
+        """El modelo elegido; si ya no está (o no hay entrenamientos propios), el primero."""
+        claves = [m["clave"] for m in self.lista()]
+        return self.activo if self.activo in claves else (claves or [None])[0]
+
+    def calcula_siempre(self) -> bool:
+        """Los modelos nuevos resuelven el turno exacto en cada jugada: no tienen "sin pensar"."""
+        clave = self.clave_activa()
+        return clave is not None and self.metodo(clave) == PLANILLA
+
     def red_activa(self):
-        """La red del modelo activo (PyTorch se importa recién acá: la página abre rápido)."""
-        try:
-            modelo = self.buscar(self.activo)
-        except ValueError:
-            self.activo = "ultimo"
-            modelo = self.buscar("ultimo")
+        """La red del modelo activo (PyTorch se importa recién acá: la página abre rápido).
+        Si es de los nuevos, devuelve directamente el jugador."""
+        modelo = self.buscar(self.clave_activa() or "ultimo")
         ruta = Path(modelo["ruta"])
         clave = (str(ruta), ruta.stat().st_mtime)
         if self._cache.get("clave") != clave:
-            from generalito.agente.red import cargar_snapshot
+            if (modelo.get("entrenamiento") or {}).get("metodo") == PLANILLA:
+                from generalito.agente.red_planilla import JugadorPlanilla
 
-            red, metricas = cargar_snapshot(ruta)
+                red, metricas = JugadorPlanilla.desde(ruta), {}
+            else:
+                from generalito.agente.red import cargar_snapshot
+
+                red, metricas = cargar_snapshot(ruta)
             self._cache.clear()
             self._cache.update(clave=clave, red=red, metricas=metricas, nombre=modelo["nombre"])
         return self._cache["red"]
@@ -572,6 +635,8 @@ class Catalogo:
     def pensador_activo(self, muestras: int = MUESTRAS_DEFECTO):
         """El modelo activo, pero pensando el turno (ver generalito/agente/pensar.py)."""
         red = self.red_activa()
+        if self.calcula_siempre():
+            return red
         clave = ("pensador", muestras)
         if clave not in self._cache:
             from generalito.agente.pensar import Pensador
@@ -581,10 +646,7 @@ class Catalogo:
         return self._cache[clave]
 
     def resumen(self) -> dict:
-        lista = self.lista()
-        claves = {m["clave"] for m in lista}
-        activo = self.activo if self.activo in claves else "ultimo"
-        return {"modelos": lista, "activo": activo}
+        return {"modelos": self.lista(), "activo": self.clave_activa() or "ultimo"}
 
 
 def _elegir(red, partida) -> int:
@@ -609,23 +671,23 @@ def sugerencia(
     if not catalogo.lista():
         return {"opciones": []}
     if partida.terminada:
-        return {"modelo": catalogo.activo, "opciones": []}
-    if pensar:
-        import time
-
+        return {"modelo": catalogo.clave_activa(), "opciones": []}
+    exacto = catalogo.calcula_siempre()
+    if pensar or exacto:
         pensador = catalogo.pensador_activo(muestras)
         inicio = time.perf_counter()
         opciones = pensador.opciones(partida)[:3]
         unidad = "%" if pensador.objetivo.get("tipo") == "superar" else "pts"
         return {
-            "modelo": catalogo.activo,
+            "modelo": catalogo.clave_activa(),
             "pensando": True,
+            "exacto": exacto,
             "segundos": round(time.perf_counter() - inicio, 2),
             "unidad": unidad,
             "opciones": [
                 {
                     "jugada": j,
-                    "texto": _texto_jugada(partida, j),
+                    "texto": texto_jugada(partida, j),
                     "valor": round(pensador.en_puntos(partida, v), 1),
                 }
                 for j, v in opciones
@@ -636,29 +698,13 @@ def sugerencia(
     probs = probabilidades(catalogo.red_activa(), partida)
     mejores = sorted(range(len(probs)), key=lambda j: -probs[j])[:3]
     return {
-        "modelo": catalogo.activo,
+        "modelo": catalogo.clave_activa(),
         "opciones": [
-            {"jugada": j, "texto": _texto_jugada(partida, j), "prob": round(float(probs[j]), 3)}
+            {"jugada": j, "texto": texto_jugada(partida, j), "prob": round(float(probs[j]), 3)}
             for j in mejores
             if probs[j] > 0.001
         ],
     }
-
-
-def _texto_jugada(partida, jugada: int) -> str:
-    from generalito.motor.jugadas import VolverATirar, decodificar
-
-    accion = decodificar(jugada)
-    if isinstance(accion, VolverATirar):
-        if not accion.guardar:
-            return "Tirar los 5"
-        guardados = "-".join(str(partida.dados[i]) for i in accion.guardar)
-        return f"Guardar {guardados} y tirar el resto"
-    casilla = f"{NOMBRES[accion.categoria]} en {NOMBRES_COLUMNAS[accion.columna]}"
-    if accion.tachar:
-        return f"Tachar {casilla}"
-    valor = dict(partida.anotaciones_legales())[jugada]
-    return f"Anotar {valor} en {casilla}"
 
 
 # --- HTTP ---
@@ -746,7 +792,7 @@ def crear_servidor(
                         elif partes[3] == "azar":
                             mesa.jugar_al_azar(pedido.get("hasta", "jugada"))
                         elif partes[3] == "modelo":
-                            if pedido.get("pensar"):
+                            if pedido.get("pensar") or catalogo.calcula_siempre():
                                 pensador = catalogo.pensador_activo(muestras_pedidas(pedido))
                                 elegir = pensador.elegir
                             else:

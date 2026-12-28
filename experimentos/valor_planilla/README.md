@@ -1,17 +1,9 @@
-# Experimento: aprender cuánto vale una planilla
+# Vara: el mejor promedio posible con dos columnas
 
-Prototipo del entrenamiento propuesto en [`DECISIONES.md`](../../docs/DECISIONES.md) (2026-12-28). Todavía no está en la interfaz.
-
-| Archivo | Qué hace |
-| --- | --- |
-| `juego.py` | Muchas partidas a la vez, con el turno resuelto exacto |
-| `red.py` | La red: mira una planilla y estima cuántos puntos faltan sumar |
-| `entrenar.py` | Aprende desde cero |
-| `examen.py` | Examen oficial con el motor real, o con dados nuevos |
-| `exacto.py` | Mejor promedio posible con solo Baja y Sube, sin red |
-| `modelo.pt` | Modelo de 50 minutos en 4 núcleos: 992 de promedio |
+`exacto.py` resuelve entero, sin red, el juego con solo Baja y Sube: el mejor promedio posible es 369,4. Sirvió para comprobar que el entrenamiento nuevo encuentra el techo cuando se lo conoce ([`DECISIONES.md`](../../docs/DECISIONES.md), 2026-12-28).
 
 ```bash
-uv run python experimentos/valor_planilla/examen.py experimentos/valor_planilla/modelo.pt
-uv run python experimentos/valor_planilla/entrenar.py --minutos 50
+uv run python experimentos/valor_planilla/exacto.py
 ```
+
+El resto del prototipo pasó a `generalito/agente/` y el modelo, a `modelos/planilla-v1.pt`.

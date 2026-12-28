@@ -1,0 +1,23 @@
+{
+  "nombre": "planilla-v1",
+  "promedio": 992.1,
+  "partidas": 174080,
+  "supera_950_pct": 71.6,
+  "fecha": "2026-12-28T00:00:00",
+  "origen": "planilla-v1",
+  "pistas": [],
+  "entrenamiento": {
+    "metodo": "planilla",
+    "objetivo": {
+      "tipo": "puntaje"
+    },
+    "minutos": 50,
+    "dims": [
+      192,
+      64,
+      192,
+      32
+    ],
+    "desde": null
+  }
+}
