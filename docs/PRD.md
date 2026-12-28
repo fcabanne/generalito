@@ -82,11 +82,13 @@ Son referencias para saber si el modelo empieza a ser bueno. No se usan en el en
 
 | Referencia | Puntaje total |
 | --- | --- |
+| Jugador al azar (promedio de 10.000 partidas de evaluación) | 101 |
+| Jugador codicioso (promedio de 10.000 partidas de evaluación) | 374 |
 | Partida de ejemplo, jugadas arbitrarias ([`PARTIDA_EJEMPLO.md`](PARTIDA_EJEMPLO.md)) | 874 |
 | Familia, partida típica | 950 a 1050 |
 | Máximo teórico | 1704 |
 
-Las del jugador al azar y del codicioso se agregan cuando estén medidas.
+El codicioso nunca vuelve a tirar: anota donde más sube el total en ese momento. Medido el 2026-12-28 con los dados reservados de `generalito/evaluar.py`.
 
 ## La recompensa
 
