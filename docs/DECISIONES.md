@@ -14,6 +14,23 @@ Formato:
 
 ---
 
+## 2026-12-30 · Probabilidades: la chance exacta al lado de lo que hace el modelo
+
+**Contexto:** Facu pidió ver probabilidades en la pestaña Estrategia ("si necesito Full y tengo 3 iguales, ¿tiro 1 o 2 dados?") y que se basen en lo que hace el modelo, no solo en la cuenta.
+
+**Decisión:** el análisis suma 7 dilemas (`generalito/probabilidades.py`). En cada uno muestra:
+
+- **La chance exacta** de cada opción, contando todas las tiradas posibles.
+- **Cuántas veces eligió eso el modelo** en sus partidas, en las manos donde apareció el dilema.
+
+Se cuentan solo manos no servidas con un tiro por delante: si la mano es servida, la columna Servida cambia el dilema. "Te falta" mira Baja, Sube y Desordenada, según lo que cada una permite anotar en ese momento.
+
+**Verificado:** en 3.000 partidas, lo que salió coincide con la chance exacta (guardando tres iguales, Full el 14,0% de 53.071 veces contra 13,9%).
+
+**Consecuencias:** sirve para cualquier modelo, también los anteriores. No se usa para entrenar.
+
+---
+
 ## 2026-12-28 · App para el celular
 
 **Contexto:** Facu pidió usar el modelo en el celular: que lo aconseje en una partida real y también verlo jugar solo una partida completa.

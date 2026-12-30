@@ -80,6 +80,15 @@ tr.suma b{color:var(--tinta)}
 .barra b{text-align:right;font-weight:500}
 .calor td:not(:first-child){border:2px solid var(--papel);border-radius:8px;background:color-mix(in oklab,var(--azul) var(--p),var(--gris))}
 .calor td.f{color:var(--papel)}
+.dilema{border-top:1px solid var(--linea);padding:16px 0}
+.dilema p{margin:0 0 6px}
+.via{background:var(--gris);border-radius:10px;padding:10px 12px;margin-top:8px}
+.via>p{display:flex;justify-content:space-between;gap:12px;margin:0}
+.via>p span:last-child{flex:none;font-size:14px;color:var(--suave)}
+.via.mejor>p{font-weight:700}.via.mejor>p span:last-child{color:var(--azul)}
+.via .barra{grid-template-columns:92px minmax(0,1fr) 3.6em;gap:10px;margin:6px 0 0;font-size:14px}
+.via .barra i{height:10px}
+.tabla td,.tabla th{font-size:14px}.tabla th{vertical-align:bottom}
 details{border-top:1px solid var(--linea)}
 summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}
 summary::-webkit-details-marker{display:none}
@@ -157,6 +166,18 @@ details .opcion:last-child{margin-bottom:12px}
       <div id="e-histo"></div>
       <h3>Lo que descubrió</h3>
       <div id="e-hallazgos"></div>
+      <h3>Probabilidades: qué chance hay y qué hace</h3>
+      <p class="chico" style="margin:0 0 10px">Te queda un solo tiro. Las barras son la chance exacta de que salga. A la derecha, cuántas veces eligió eso el modelo en sus partidas.</p>
+      <div id="e-dilemas"></div>
+      <h3>¿Anota el Full o lo rompe?</h3>
+      <p class="chico" style="margin:0 0 10px">Cuántas veces lo anota, según de qué número son los tres iguales, si todavía le falta el Póker y le queda un tiro.</p>
+      <div id="e-fulls"></div>
+      <h3>¿Se queda con un par de primera?</h3>
+      <p class="chico" style="margin:0 0 10px">La chance de mejorarlo es la misma con cualquier número. Lo que cambia es lo que paga.</p>
+      <div id="e-pares"></div>
+      <h3>Sacar cada juego en un turno</h3>
+      <p class="chico" style="margin:0 0 6px">La chance de un solo turno, con los tres tiros dedicados a eso. Al lado, en cuántas partidas lo completa el modelo (en Desordenada y en Servida).</p>
+      <table class="tabla" id="e-turno"></table>
       <h3>Con qué frecuencia llega al Bonus</h3>
       <div id="e-bonus"></div>
       <h3>La planilla</h3>
@@ -423,6 +444,7 @@ $("s-final").onclick = () => {
 document.querySelectorAll("[data-ritmo]").forEach((b) => b.onclick = () => { ritmo = b.dataset.ritmo; pintarSolo(); });
 
 // --- Estrategia ---
+const barra = (n, pct, d = 0) => `<div class="barra"><span>${n}</span><i style="width:${pct}%"></i><b>${num(pct, d)}%</b></div>`;
 const R = ESTRATEGIA, ANCHO = R.histograma.ancho;
 const tramos = Object.entries(R.histograma.conteos).map(([x, n]) => [+x, n]);
 function comparar(total) {
@@ -456,7 +478,19 @@ $("e-hallazgos").innerHTML = [
   [`${media("Menor")} y ${media("Mayor")}`, `es lo que anota en promedio en Menor y Mayor. No busca un Menor bajo: le alcanza con que quede debajo del Mayor.`],
   [`1 de ${Math.round(vueltas / R.dados_guardados[0])}`, `veces que vuelve a tirar, tira los cinco. Con 1-2-3-4-6 de primera no busca la escalera: tira todo, por si sale algo servido.`],
 ].map(([n, t]) => `<dl class="halla"><dt>${n}</dt><dd>${t}</dd></dl>`).join("");
-$("e-bonus").innerHTML = R.columnas.map((c) => `<div class="barra"><span>${c.nombre}</span><i style="width:${c.bonus_pct}%"></i><b>${Math.round(c.bonus_pct)}%</b></div>`).join("");
+$("e-bonus").innerHTML = R.columnas.map((c) => barra(c.nombre, c.bonus_pct)).join("");
+const PR = R.probabilidades, mini = (dados) => `<span class="mini">${dados.map((v) => `<span class="dado">${caras(v)}</span>`).join("")}</span>`;
+$("e-dilemas").innerHTML = PR.dilemas.filter((d) => d.casos).map((d) => {
+  const max = Math.max(...d.opciones.map((o) => o.modelo_pct));
+  const otra = Math.round(100 - d.opciones.reduce((s, o) => s + o.modelo_pct, 0));
+  return `<div class="dilema"><p><b>${d.pregunta}</b></p>${d.detalle ? `<p class="chico">${d.detalle}</p>` : ""}${mini(d.dados)}${d.opciones.map((o) =>
+    `<div class="via${o.modelo_pct === max && max > 50 ? " mejor" : ""}"><p><span>${o.texto}</span><span>lo hace ${Math.round(o.modelo_pct)}%</span></p>${o.chances.map(([n, c]) => barra(n, c, 1)).join("")}</div>`).join("")}
+    <p class="chico" style="margin:8px 0 0">Le pasó ${d.casos.toLocaleString("es-AR")} veces.${otra > 3 ? ` En el ${otra}% hizo otra cosa.` : ""}</p></div>`;
+}).join("");
+$("e-fulls").innerHTML = PR.fulls.map((p, i) => barra(`Full de ${i + 1}`, p)).join("");
+$("e-pares").innerHTML = PR.pares.map((p, i) => barra(`Par de ${i + 1}`, p)).join("");
+$("e-turno").innerHTML = `<tr><th></th><th colspan="2">Guardando dados</th><th colspan="2">Todo servido</th></tr><tr><th></th><th>Chance</th><th>Modelo</th><th>Chance</th><th>Modelo</th></tr>` + PR.turno.map((t) =>
+  `<tr><td>${FILAS[t.categoria]}</td><td>${num(t.turno_pct)}%</td><td class="x">${Math.round(100 - R.tachada_pct[t.categoria][2])}%</td><td>${num(t.servida_pct)}%</td><td class="x">${Math.round(100 - R.tachada_pct[t.categoria][3])}%</td></tr>`).join("");
 const MODOS = { tachada_pct: ["Cuánto la tacha", 100, "%"], puntos: ["Puntos", 62, ""], turno_medio: ["En qué turno", 52, ""] };
 function calor(modo) {
   const [, max, sufijo] = MODOS[modo];
@@ -469,7 +503,7 @@ let pregunta = "";
 $("e-situaciones").innerHTML = R.situaciones.map((s) => {
   const titulo = s.pregunta === pregunta ? "" : `<p style="margin:22px 0 6px;font-weight:700">${(pregunta = s.pregunta)}</p>`;
   const [mejor, ...otras] = s.opciones;
-  return `${titulo}<details><summary><span class="mini">${s.dados.map((v) => `<span class="dado">${caras(v)}</span>`).join("")}</span><span>${s.detalle}</span></summary><div class="opcion mejor"><span>${mejor.texto}</span><span>${num(mejor.valor)}</span></div>${otras.map((o) => `<div class="opcion"><span>${o.texto}</span><span>−${num(mejor.valor - o.valor)}</span></div>`).join("")}</details>`;
+  return `${titulo}<details><summary>${mini(s.dados)}<span>${s.detalle}</span></summary><div class="opcion mejor"><span>${mejor.texto}</span><span>${num(mejor.valor)}</span></div>${otras.map((o) => `<div class="opcion"><span>${o.texto}</span><span>−${num(mejor.valor - o.valor)}</span></div>`).join("")}</details>`;
 }).join("");
 
 // --- Pestañas y arranque ---

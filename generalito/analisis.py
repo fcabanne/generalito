@@ -339,6 +339,9 @@ def main(argv: list[str] | None = None) -> int:
                     {"umbral": u, "pct": porcentaje_que_supera(totales, u)} for u in umbrales
                 ],
             }
+            from generalito.probabilidades import resumen
+
+            resultado["probabilidades"] = resumen(decisiones)
             if nuevos[0]:
                 from generalito.situaciones import resolver
 

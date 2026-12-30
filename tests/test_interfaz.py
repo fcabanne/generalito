@@ -310,6 +310,7 @@ def test_entrenamiento_nuevo_desde_la_interfaz(tmp_path):
         assert codigo == 200, r
         r = _esperar(url)["estado"]["resultado"]
         assert r["partidas"] == 100 and all(s["opciones"] for s in r["situaciones"])
+        assert r["probabilidades"]["dilemas"]
         comparar = {**analizar, "tipo": "comparar", "modelos": ["nuevo", "nuevo"]}
         codigo, _ = pedir(url, "/api/analisis", {**comparar, "pensar": [False, True]})
         assert codigo == 400

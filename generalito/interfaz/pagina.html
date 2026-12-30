@@ -1198,6 +1198,25 @@ function barras(titulo, etiquetas, valores) {
     etiquetas.map((e, i) => `<div class="fila-barra"><span>${e}</span><div class="pista"><div style="width:${(100 * valores[i]) / max}%"></div></div><span class="valor">${Math.round((100 * valores[i]) / total)}%</span></div>`).join("") + "</div>";
 }
 
+// La chance exacta de cada opción y cuántas veces la eligió el modelo en sus partidas
+function probabilidades(r) {
+  const p = r.probabilidades, pct = (x) => (x == null ? "–" : `${x}%`);
+  let html = `<h3 style="margin:18px 0 6px">Probabilidades: qué chance hay y qué hace</h3>
+    <p class="gris chico" style="margin:0 0 6px">Manos no servidas con un solo tiro por delante. La chance es exacta; al lado, cuántas veces eligió eso en estas partidas.</p>
+    <div class="scroll"><table class="historial"><tr><th>Opción</th><th>Chance de que salga</th><th>El modelo lo hace</th></tr>`;
+  for (const d of p.dilemas) {
+    html += `<tr><td colspan="3" style="padding-top:12px"><b>${d.pregunta}</b> <span class="gris">${d.dados.join("-")} · ${d.detalle} Le pasó ${d.casos.toLocaleString("es-AR")} veces.</span></td></tr>`;
+    for (const o of d.opciones) html += `<tr><td>${o.texto}</td><td>${o.chances.map(([n, c]) => `${n} ${c}%`).join(" · ") || "–"}</td><td><b>${pct(o.modelo_pct)}</b></td></tr>`;
+  }
+  const numeros = [1, 2, 3, 4, 5, 6];
+  html += `</table></div><div class="scroll"><table class="historial" style="margin-top:12px"><tr><th>Según el número</th>${numeros.map((n) => `<th>${n}</th>`).join("")}</tr>
+    <tr><td>Tiene el Full y le falta el Póker: lo anota</td>${p.fulls.map((x) => `<td>${pct(x)}</td>`).join("")}</tr>
+    <tr><td>Un par en el primer tiro: se lo queda</td>${p.pares.map((x) => `<td>${pct(x)}</td>`).join("")}</tr></table></div>
+    <div class="scroll"><table class="historial" style="margin-top:12px"><tr><th>Usando los 3 tiros solo para eso</th><th>Guardando dados</th><th>El modelo lo completa en Desordenada</th><th>Todo servido</th><th>El modelo lo completa en Servida</th></tr>`;
+  for (const t of p.turno) html += `<tr><td>${t.juego}</td><td>${t.turno_pct}%</td><td>${(100 - r.tachada_pct[t.categoria][2]).toFixed(1)}%</td><td>${t.servida_pct}%</td><td>${(100 - r.tachada_pct[t.categoria][3]).toFixed(1)}%</td></tr>`;
+  return html + "</table></div>";
+}
+
 // La misma mano cambiando un detalle: qué hace y cuánto pierde con las otras opciones
 function situaciones(lista) {
   let html = `<h3 style="margin:18px 0 6px">Qué hace en ${lista.length} situaciones de prueba</h3>
@@ -1238,6 +1257,7 @@ function tarjetaAnalisis(c) {
       `</div><div><h3 style="margin:14px 0 6px">Por columna</h3><table class="historial"><tr><th>Columna</th><th>Puntos promedio</th><th>Llega al Bonus</th></tr>` +
       r.columnas.map((col) => `<tr><td>${col.nombre}</td><td>${col.promedio}</td><td>${col.bonus_pct}% de las partidas</td></tr>`).join("") +
       `</table>${histograma(r)}</div></div>`;
+    if (r.probabilidades) html += probabilidades(r);
     if (r.situaciones) html += situaciones(r.situaciones);
   } else {
     const [a, b] = r.nombres, [ga, em, gb] = r.victorias, n = r.partidas;

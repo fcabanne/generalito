@@ -19,7 +19,7 @@ Contexto para agentes de código (Claude Code y otros) que arrancan una sesión 
   - motor (reglas 1.0) con tests, registro, controles de recursos;
   - interfaz en el navegador (Entrenar, Jugar, Simulaciones);
   - **entrenamiento principal, "planilla"** (DECISIONES 2026-12-28): la red estima cuántos puntos faltan desde una planilla y los dados se resuelven exactos. Modo "Nuevo (recomendado)" en Entrenar. No se mezcla con los modelos anteriores al seguir entrenando; sí para jugar y comparar;
-  - situaciones de prueba en Análisis (`generalito/situaciones.py`);
+  - situaciones de prueba y probabilidades en Análisis (`generalito/situaciones.py`, `generalito/probabilidades.py`);
   - app del celular (`celular/`): Consejo, Juega solo y Estrategia. Facu la tiene además como página privada en claude.ai;
   - agente PPO anterior (`generalito/agente/`), con examen periódico contra jugadores de referencia (azar y codicioso);
   - modelos con nombre desde la interfaz (`modelos/`);
@@ -97,6 +97,7 @@ generalito/
   evaluar.py            jugadores de referencia (azar, codicioso) y examen con dados reservados
   analisis.py           estadísticas de un modelo y comparación de dos (solo para mirar)
   situaciones.py        21 situaciones de prueba para ver cómo decide un modelo nuevo
+  probabilidades.py     dilemas: chance exacta de cada opción y cuántas veces la eligió el modelo
   agente/
     turno.py            muchas partidas a la vez, con el turno resuelto exacto (252 tiradas × 3 tiros)
     red_planilla.py     red del entrenamiento principal, guardar/cargar y JugadorPlanilla
