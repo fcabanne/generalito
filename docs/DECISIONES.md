@@ -14,6 +14,37 @@ Formato:
 
 ---
 
+## 2026-12-30 · Entrenar probando jugadas distintas
+
+**Contexto:** `planilla-v1` tenía un error: con dos unos para el 1 de Baja, casi siempre lo tachaba en vez de anotar 2 puntos, algo que nunca puede convenir. Creía que anotando terminaba en 972, y jugando de verdad termina en 983. Siempre jugaba lo que creía mejor, así que casi no probaba ese camino y no podía descubrir que estaba equivocado.
+
+**Decisión:** en la mitad de las partidas del entrenamiento, una sola anotación, en un turno al azar, se sale de lo que haría (`--explorar 0.5`):
+
+- **La mitad de las veces es cualquiera:** se sortea la casilla y después el puntaje.
+- **La otra mitad es una que la red cree casi tan buena:** cuanto menos cree perder, más chance tiene. Es donde un error de la red cambia la jugada.
+
+Lo que pasa después del desvío no corrige las planillas anteriores, porque no dice nada de jugar bien ese turno. Las partidas con desvío no cuentan para el promedio que se muestra.
+
+**Alternativas descartadas:** corregir a mano los números de esas casillas (suma 1,5 puntos y arregla solo el error que ya vimos) y usar solo jugadas al azar puro (caen muy pocas veces en los casos que importan).
+
+**Consecuencias:** no mete conocimiento humano: los desvíos son al azar o salen de la propia red. Queda como opción por defecto, también desde la interfaz.
+
+---
+
+## 2026-12-30 · Preguntas al modelo: costumbres y conteos
+
+**Contexto:** Facu pidió otras preguntas para ver qué hace el modelo, que no fueran del Full.
+
+**Decisión:** el análisis suma (`generalito/preguntas.py`):
+
+- **Cuánto cuesta cada costumbre** (8, por ejemplo "no tachar nunca la Generala de Sube"): se lo obliga a respetarla y se mide cuánto pierde, con los mismos dados y sin contar la suerte. Solo para los modelos nuevos.
+- **Conteos de sus partidas:** qué separa el mejor 20% del peor 20%, qué entrega según el momento, si anota dos iguales y con cuánto anota el Menor y el Mayor.
+- **En qué tiro pesa más la decisión:** cuántas veces las dos mejores jugadas difieren en menos de 1 punto.
+
+**Consecuencias:** lo que cuesta una costumbre es para el modelo, que no se adapta a ella; a una persona le costaría algo menos. No se usa para entrenar.
+
+---
+
 ## 2026-12-30 · Probabilidades: la chance exacta al lado de lo que hace el modelo
 
 **Contexto:** Facu pidió ver probabilidades en la pestaña Estrategia ("si necesito Full y tengo 3 iguales, ¿tiro 1 o 2 dados?") y que se basen en lo que hace el modelo, no solo en la cuenta.

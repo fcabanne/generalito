@@ -175,8 +175,12 @@ class Juego:
         azar = torch.rand(len(guardado), 1, dtype=torch.float64, device=self.equipo)
         return torch.searchsorted(self.acumulada[guardado], azar).squeeze(1).clamp(max=251)
 
-    def jugar(self, tablas) -> torch.Tensor:
-        """Tira los dados y juega el turno. Devuelve la ranura (0 a 459) que anota cada una."""
+    def jugar(self, tablas, tienta: torch.Tensor | None = None) -> torch.Tensor:
+        """Tira los dados y juega el turno. Devuelve la ranura (0 a 459) que anota cada una.
+
+        En las partidas marcadas en `tienta` sortea dónde anotar: cuanto menos cree que
+        pierde con una opción, más chance tiene (a 10 puntos menos, un tercio de la chance).
+        """
         q, servida, normal, guardar2, guardar3 = tablas
         n = len(q)
         filas = torch.arange(n, device=self.equipo)
@@ -191,7 +195,17 @@ class Juego:
             dados = torch.where(listo, dados, self._tirar(guardado))
             es_servido = torch.where(listo, es_servido, guardado == 0)
         valores, ranuras = self.opciones(q, dados, es_servido)
-        return ranuras.gather(1, valores.argmax(1, keepdim=True)).squeeze(1)
+        cual = valores.argmax(1, keepdim=True)
+        if tienta is not None and tienta.any():
+            chances = torch.softmax(valores[tienta] / 10, 1)
+            cual[tienta] = torch.multinomial(chances, 1)
+        return ranuras.gather(1, cual).squeeze(1)
+
+    def al_azar(self, q: torch.Tensor) -> torch.Tensor:
+        """Una anotación legal cualquiera: primero sortea la casilla y después el puntaje."""
+        legal = (q > ILEGAL / 2).float()
+        por_casilla = q.new_zeros(len(q), 52).index_add_(1, self.casilla, legal)
+        return torch.multinomial(legal / por_casilla[:, self.casilla].clamp(min=1), 1).squeeze(1)
 
     def opciones(self, q, dados, es_servido):
         """Valor y ranura de las 52 formas de anotar y las 52 de tachar con esos dados."""

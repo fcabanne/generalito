@@ -14,6 +14,7 @@ más lento, así que juega en varios procesos (--hilos).
 """
 
 import argparse
+import itertools
 import json
 import statistics
 from collections import Counter
@@ -43,6 +44,12 @@ def _argumentos(argv):
     p.add_argument("--muestras", type=int, default=32, help="tiradas para promediar al pensar")
     p.add_argument("--examen", action="store_true", help="usar las partidas fijas del examen")
     p.add_argument("--hilos", type=int, default=Limites().hilos_cpu, help="núcleos al pensar")
+    p.add_argument(
+        "--costumbres",
+        type=int,
+        default=None,
+        help="partidas para medir cada costumbre (por defecto, 300 como mucho; 0 = no medir)",
+    )
     p.add_argument("--carpeta", type=Path, default=None)
     p.add_argument("--max-minutos", type=float, default=30)
     p.add_argument("--max-cpu", type=float, default=Limites().max_cpu_sistema)
@@ -187,18 +194,21 @@ def main(argv: list[str] | None = None) -> int:
             paso += 1
         return distintas
 
+    avance: dict = {"terminado": False}  # lo último que se informó
+
+    def informar(**cambios) -> None:
+        avance.update(cambios, pausa=guardian.pausa)
+        escribir(dict(avance))
+
+    guardian.al_pausar = informar  # si no, en pausa la barra parece trabada
+
     def progreso(etapa: str, total_pasos: int = 160):
         def al_avanzar(paso: int) -> str | None:
+            parte = round(min(paso / total_pasos, 0.99), 2)
+            avance.update(etapa=etapa, avance=parte)
             motivo = guardian.revisar(0)
             if paso % 10 == 0:
-                escribir(
-                    {
-                        "terminado": False,
-                        "etapa": etapa,
-                        "avance": round(min(paso / total_pasos, 0.99), 2),
-                        "pausa": guardian.pausa,
-                    }
-                )
+                informar()
             return motivo
 
         return al_avanzar
@@ -223,15 +233,9 @@ def main(argv: list[str] | None = None) -> int:
             return {"ruta": str(args.modelo[i]), "pensar": pensar[i], "muestras": args.muestras}
 
         def al_avanzar(hechas: int) -> str | None:
+            avance.update(etapa=etapa, avance=round(min(hechas / args.partidas, 0.99), 2))
             motivo = guardian.revisar(0)
-            escribir(
-                {
-                    "terminado": False,
-                    "etapa": etapa,
-                    "avance": round(min(hechas / args.partidas, 0.99), 2),
-                    "pausa": guardian.pausa,
-                }
-            )
+            informar()
             return motivo
 
         resultados = jugar_en_paralelo(
@@ -339,13 +343,24 @@ def main(argv: list[str] | None = None) -> int:
                     {"umbral": u, "pct": porcentaje_que_supera(totales, u)} for u in umbrales
                 ],
             }
+            from generalito.preguntas import COSTUMBRES, buenas_y_malas, costumbres, lo_que_hace
             from generalito.probabilidades import resumen
 
             resultado["probabilidades"] = resumen(decisiones)
+            resultado["preguntas"] = {**buenas_y_malas(juegos), **lo_que_hace(decisiones)}
             if nuevos[0]:
                 from generalito.situaciones import resolver
 
                 resultado["situaciones"] = resolver(cargados[0][0])
+                cuantas = args.costumbres
+                if cuantas is None:
+                    cuantas = min(300, args.partidas // 5)
+                if cuantas > 0:
+                    pasos = 52 * (1 + len(COSTUMBRES))
+                    avisar, paso = progreso("Prueba costumbres", pasos), itertools.count(1)
+                    resultado["preguntas"]["costumbres"] = costumbres(
+                        cargados[0][0], cuantas, semilla, lambda: avisar(next(paso))
+                    )
         else:
             if pensar[1] and not pensar[0]:
                 # Pensar es lo lento: juega una sola vez el que piensa y en sus mismas

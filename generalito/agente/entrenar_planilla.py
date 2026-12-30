@@ -6,6 +6,10 @@
 En cada tanda juega partidas enteras con el turno resuelto exacto. Para cada planilla por
 la que pasó compara lo que la red estimaba con lo que dio el cálculo exacto del turno
 siguiente, y corrige la red. La suerte de los dados no entra en la cuenta.
+
+En parte de las partidas, una sola anotación se sale del libreto (`--explorar`): la mitad
+de las veces es cualquiera, y la otra mitad una que la red cree casi tan buena. Si siempre
+jugara lo que cree mejor, nunca descubriría que una jugada que evita en realidad conviene.
 """
 
 import argparse
@@ -38,9 +42,12 @@ def _argumentos(argv):
     p.add_argument("--lote", type=int, default=1024)
     p.add_argument("--aprendizaje", type=float, default=None, help="1e-3; con --desde, 3e-4")
     p.add_argument("--lambda-td", type=float, default=0.9)
+    p.add_argument("--explorar", type=float, default=0.5, help="partidas con una jugada distinta")
     p.add_argument("--dims", type=int, nargs=4, default=(192, 64, 192, 32))
     p.add_argument("--semilla", type=int, default=0)
     a = p.parse_args(argv)
+    if not 0 <= a.explorar <= 0.9:
+        p.error("--explorar va de 0 a 0.9")
     if a.aprendizaje is None:
         a.aprendizaje = 3e-4 if a.desde else 1e-3
     return a
@@ -104,6 +111,7 @@ def main(argv: list[str] | None = None) -> int:
             "lote": a.lote,
             "aprendizaje": a.aprendizaje,
             "lambda_td": a.lambda_td,
+            "explorar": a.explorar,
             "dims": list(red.dims),
         },
         "limites": limites.como_dict(),
@@ -128,6 +136,7 @@ def main(argv: list[str] | None = None) -> int:
         "metodo": METODO,
         "objetivo": {"tipo": "puntaje"},
         "minutos": a.minutos,
+        "explorar": a.explorar,
         "dims": list(red.dims),
         "desde": str(a.desde) if a.desde else None,
     }
@@ -205,26 +214,38 @@ def main(argv: list[str] | None = None) -> int:
         while motivo is None:
             # --- Jugar una tanda ---
             planillas = juego.vacias(a.partidas_tanda)
-            vistas, estimado, exacto = [], [], []
+            vistas, estimado, exacto, siguio = [], [], [], []
             total = torch.zeros(a.partidas_tanda)
-            for _ in range(52):
+            # En qué turno prueba otra cosa cada partida (52 = en ninguno)
+            desvio = torch.randint(52, (a.partidas_tanda,))
+            desvio[torch.rand(a.partidas_tanda) >= a.explorar] = 52
+            cualquiera = torch.rand(a.partidas_tanda) < 0.5
+            for turno in range(52):
                 q, v, puntos = valorar(juega, juego, planillas)
                 valor, tablas = juego.turno(q)
                 vistas.append(planillas.clone())
                 estimado.append(v)
                 exacto.append(valor)
-                ranura = juego.jugar(tablas)
+                explora = desvio == turno
+                ranura = juego.jugar(tablas, explora & ~cualquiera)
+                azar = explora & cualquiera
+                if azar.any():
+                    ranura[azar] = juego.al_azar(q[azar])
+                siguio.append(~explora)
                 total += puntos.gather(1, ranura[:, None]).squeeze(1)
                 juego.anotar(planillas, ranura)
-            # Objetivo: el cálculo exacto del turno + los errores que aparecieron más adelante
+            # Objetivo: el cálculo exacto del turno + los errores que aparecieron más adelante.
+            # Lo que pasó después de un desvío no dice nada de jugar bien ese turno
             objetivo, error = [], 0.0
-            for v, valor in zip(reversed(estimado), reversed(exacto), strict=True):
-                objetivo.append(valor + a.lambda_td * error)
+            for v, valor, sirve in zip(
+                reversed(estimado), reversed(exacto), reversed(siguio), strict=True
+            ):
+                objetivo.append(valor + a.lambda_td * error * sirve)
                 error = objetivo[-1] - v
             memoria.append((torch.cat(vistas), torch.cat(objetivo[::-1])))
             partidas += a.partidas_tanda
             tandas += 1
-            recientes.extend(total.tolist())
+            recientes.extend(total[desvio == 52].tolist())
 
             # --- Corregir la red, con pasos cada vez más chicos ---
             resta = max(0.0, 1 - guardian.minutos() / a.minutos)

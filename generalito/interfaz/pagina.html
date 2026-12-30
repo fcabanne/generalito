@@ -172,6 +172,7 @@
   .barras .fila-barra { display: grid; grid-template-columns: 150px 1fr 56px; gap: 8px; align-items: center; margin: 4px 0; font-size: 13px; }
   .barras .pista { height: 14px; background: var(--fondo); border-radius: 4px; overflow: hidden; }
   .barras .pista div { height: 100%; background: var(--serie-1); border-radius: 0 4px 4px 0; }
+  .barras.anchas .fila-barra { grid-template-columns: 300px 1fr 100px; }
   .barras .valor { text-align: right; font-variant-numeric: tabular-nums; }
   .apilada { display: flex; height: 22px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 8px 0; }
   .dos-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
@@ -1217,6 +1218,37 @@ function probabilidades(r) {
   return html + "</table></div>";
 }
 
+// Preguntas sueltas: costumbres, partidas buenas y malas, entregas y con cuánto se conforma
+function preguntas(r) {
+  const p = r.preguntas, pct = (x) => (x == null ? "–" : `${Math.round(x)}%`), c = p.costumbres;
+  const barra = (n, v, max, dicho) => `<div class="fila-barra"><span>${n}</span><div class="pista"><div style="width:${Math.max(0, (100 * v) / max)}%"></div></div><span class="valor">${dicho}</span></div>`;
+  let html = "";
+  if (c) {
+    html += `<div class="barras anchas"><h3 style="margin:18px 0 6px">Cuánto cuesta cada costumbre</h3>
+      <p class="gris chico" style="margin:0 0 6px">Puntos por partida que pierde si se lo obliga a respetarla (${c.partidas.toLocaleString("es-AR")} partidas con los mismos dados). A una persona le costaría algo menos, porque se adapta y él no.</p>` +
+      c.lista.map(([n, v, error]) => barra(n, v, Math.max(1, c.lista[0][1]), `−${Math.max(0, v).toFixed(1)} <span class="gris">±${error}</span>`)).join("") + `</div>`;
+  }
+  const partes = p.partes.map(([n, a, b]) => [n, b - a]);
+  html += `<div class="dos-col"><div class="barras"><h3 style="margin:18px 0 6px">Qué tienen las partidas buenas</h3>
+    <p class="gris chico" style="margin:0 0 6px">El mejor 20% promedia ${p.buenas} y el peor 20%, ${p.malas}. Puntos de diferencia que salen de cada parte.</p>` +
+    partes.map(([n, v]) => barra(n, v, Math.max(1, partes[0][1]), v.toFixed(1))).join("") +
+    `<table class="historial" style="margin-top:12px"><tr><th>Generalas en la partida</th><th>Le pasa</th><th>Promedio</th></tr>` +
+    p.generalas.map((g) => `<tr><td>${g.cuantas === 3 ? "3 o más" : g.cuantas}</td><td>${g.pct}%</td><td>${g.promedio}</td></tr>`).join("") + `</table></div>
+    <div><h3 style="margin:18px 0 6px">Qué entrega cuando no sale nada</h3>
+    <table class="historial"><tr><th>Turnos</th><th>Tacha por partida</th><th>Lo que más entrega</th></tr>` +
+    p.entregas.map((t) => `<tr><td>${t.turnos[0]} a ${t.turnos[1]}</td><td>${t.por_partida}</td><td>${t.casillas.map(([n, x]) => `${n} ${x}%`).join(" · ")}</td></tr>`).join("") + `</table>`;
+  if (c) {
+    html += `<table class="historial" style="margin-top:12px"><tr><th>Decisiones donde da casi lo mismo</th><th>Tiro 1</th><th>Tiro 2</th><th>Tiro 3</th></tr>
+      <tr><td>Las dos mejores jugadas difieren en menos de 1 punto</td>${c.parejas_pct.map((x) => `<td>${pct(x)}</td>`).join("")}</tr></table>`;
+  }
+  html += `</div></div><h3 style="margin:18px 0 6px">Con cuánto se conforma en el último tiro</h3>
+    <div class="scroll"><table class="historial"><tr><th>Dos iguales del número que toca: los anota</th>${p.dos_iguales.map((_, i) => `<th>${i + 1}</th>`).join("")}</tr>` +
+    ["Baja", "Sube"].map((n, j) => `<tr><td>${n}</td>${p.dos_iguales.map((f) => `<td>${pct(f[j])}</td>`).join("")}</tr>`).join("") + `</table></div>
+    <div class="scroll"><table class="historial" style="margin-top:12px"><tr><th>En Sube, según lo que suman los dados</th>${p.sumas.map(([s]) => `<th>${s}</th>`).join("")}</tr>` +
+    [["Anota el Menor", 1], ["Anota el Mayor", 2]].map(([n, j]) => `<tr><td>${n}</td>${p.sumas.map((f) => `<td>${pct(f[j])}</td>`).join("")}</tr>`).join("") + `</table></div>`;
+  return html;
+}
+
 // La misma mano cambiando un detalle: qué hace y cuánto pierde con las otras opciones
 function situaciones(lista) {
   let html = `<h3 style="margin:18px 0 6px">Qué hace en ${lista.length} situaciones de prueba</h3>
@@ -1237,9 +1269,10 @@ function tarjetaAnalisis(c) {
   const fecha = c.nombre.slice(0, 15).replace(/(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})/, "$3/$2/$1 $4:$5");
   const titulo = c.config.programa === "comparar" ? `Comparación: ${(c.config.nombres || []).join(" contra ")}` : `Análisis de ${(c.config.nombres || [c.config.jugador])[0]}`;
   let html = `<div class="tarjeta"><div class="corrida-cab"><div><b>${titulo}</b> · <span class="gris">${fecha}</span></div>
-    <span class="estado-pill ${c.situacion}">${c.situacion === "corriendo" ? (e.etapa || "Preparando…") : NOMBRE_SITUACION[c.situacion]}</span></div>`;
+    <span class="estado-pill ${c.situacion}">${c.situacion === "corriendo" ? (e.pausa ? "En pausa" : e.etapa || "Preparando…") : NOMBRE_SITUACION[c.situacion]}</span></div>`;
   if (c.situacion === "corriendo" || c.situacion === "parando") {
-    return html + `<div class="progreso"><div style="width:${Math.round(100 * (e.avance || 0))}%"></div></div></div>`;
+    return html + `<div class="progreso"><div style="width:${Math.round(100 * (e.avance || 0))}%"></div></div>
+      ${e.pausa ? `<p class="chico">⏸ En pausa: ${e.pausa}. Sigue solo cuando la compu se libere.</p>` : ""}</div>`;
   }
   if (!r) return html + `<p class="gris chico">${e.motivo || "No terminó."}</p></div>`;
   if (c.config.programa === "analizar") {
@@ -1257,6 +1290,7 @@ function tarjetaAnalisis(c) {
       `</div><div><h3 style="margin:14px 0 6px">Por columna</h3><table class="historial"><tr><th>Columna</th><th>Puntos promedio</th><th>Llega al Bonus</th></tr>` +
       r.columnas.map((col) => `<tr><td>${col.nombre}</td><td>${col.promedio}</td><td>${col.bonus_pct}% de las partidas</td></tr>`).join("") +
       `</table>${histograma(r)}</div></div>`;
+    if (r.preguntas) html += preguntas(r);
     if (r.probabilidades) html += probabilidades(r);
     if (r.situaciones) html += situaciones(r.situaciones);
   } else {

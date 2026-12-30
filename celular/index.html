@@ -88,6 +88,13 @@ tr.suma b{color:var(--tinta)}
 .via.mejor>p{font-weight:700}.via.mejor>p span:last-child{color:var(--azul)}
 .via .barra{grid-template-columns:92px minmax(0,1fr) 3.6em;gap:10px;margin:6px 0 0;font-size:14px}
 .via .barra i{height:10px}
+.barra.larga{grid-template-columns:minmax(0,1fr) 3.4em;gap:4px 14px;margin:14px 0}
+.barra.larga span{grid-column:1/-1}
+.indice{display:flex;gap:8px;flex-wrap:wrap;margin:16px 0 0}
+.indice .boton{background:none;border-color:#ffffff80;color:var(--sobre);padding:0 12px;font-size:15px}
+.calor .mini{display:inline-flex}
+.momento{display:grid;grid-template-columns:88px minmax(0,1fr);gap:14px;padding:12px 0;border-top:1px solid var(--linea)}
+.momento b{font-weight:700;color:var(--azul)}.momento p{margin:0;display:flex;justify-content:space-between;gap:12px}
 .tabla td,.tabla th{font-size:14px}.tabla th{vertical-align:bottom}
 details{border-top:1px solid var(--linea)}
 summary{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 0;cursor:pointer;list-style:none}
@@ -160,13 +167,32 @@ details .opcion:last-child{margin-bottom:12px}
     <div class="pano"><div class="dentro">
       <h2 id="e-titulo"></h2>
       <p id="e-bajada" style="margin:0"></p>
+      <div class="indice" id="e-indice"></div>
     </div></div>
     <div class="hoja"><div class="dentro">
       <h3 style="margin-top:12px">Puntaje de cada partida</h3>
       <div id="e-histo"></div>
       <h3>Lo que descubrió</h3>
       <div id="e-hallazgos"></div>
-      <h3>Probabilidades: qué chance hay y qué hace</h3>
+      <h3 data-indice="Costumbres">Cuánto cuesta cada costumbre</h3>
+      <p class="chico" style="margin:0 0 10px">Lo obligamos a respetar cada una durante <span id="e-costumbres-n"></span> partidas. La barra es cuántos puntos pierde por partida. A una persona le costaría algo menos, porque se adapta y él no.</p>
+      <div id="e-costumbres"></div>
+      <h3 data-indice="Partidas buenas">Qué tienen las partidas buenas</h3>
+      <p class="chico" style="margin:0 0 10px" id="e-buenas-dicho"></p>
+      <div id="e-buenas"></div>
+      <p style="margin:18px 0 0" id="e-generalas"></p>
+      <h3 data-indice="Qué entrega">Cuando no sale nada, ¿qué entrega?</h3>
+      <div id="e-entregas"></div>
+      <h3 data-indice="Cuándo se conforma">Dos iguales en el último tiro: ¿los anota?</h3>
+      <p class="chico" style="margin:0 0 10px">Cuántas veces anota dos iguales del número que le toca en esa columna.</p>
+      <table class="calor" id="e-dos"></table>
+      <h3>¿Con cuánto anota el Menor y el Mayor?</h3>
+      <p class="chico" style="margin:0 0 10px">En la columna Sube, en el último tiro, según lo que suman los dados.</p>
+      <table class="calor" id="e-sumas"></table>
+      <h3>¿En qué tiro pesa más la decisión?</h3>
+      <p class="chico" style="margin:0 0 10px">Cuántas veces la segunda mejor jugada vale más de 1 punto menos. Es donde equivocarse cuesta.</p>
+      <div id="e-parejas"></div>
+      <h3 data-indice="Probabilidades">Probabilidades: qué chance hay y qué hace</h3>
       <p class="chico" style="margin:0 0 10px">Te queda un solo tiro. Las barras son la chance exacta de que salga. A la derecha, cuántas veces eligió eso el modelo en sus partidas.</p>
       <div id="e-dilemas"></div>
       <h3>¿Anota el Full o lo rompe?</h3>
@@ -180,10 +206,10 @@ details .opcion:last-child{margin-bottom:12px}
       <table class="tabla" id="e-turno"></table>
       <h3>Con qué frecuencia llega al Bonus</h3>
       <div id="e-bonus"></div>
-      <h3>La planilla</h3>
+      <h3 data-indice="Planilla">La planilla</h3>
       <div class="fila" id="e-modos" role="group" aria-label="Qué mostrar" style="margin:0 0 10px"></div>
       <table class="calor" id="e-calor"></table>
-      <h3>¿Vos qué harías?</h3>
+      <h3 data-indice="¿Vos qué harías?">¿Vos qué harías?</h3>
       <p class="chico" style="margin:0">Pensá tu jugada y después tocá para ver la del modelo. El número es el puntaje final que espera.</p>
       <div id="e-situaciones"></div>
     </div></div>
@@ -479,7 +505,23 @@ $("e-hallazgos").innerHTML = [
   [`1 de ${Math.round(vueltas / R.dados_guardados[0])}`, `veces que vuelve a tirar, tira los cinco. Con 1-2-3-4-6 de primera no busca la escalera: tira todo, por si sale algo servido.`],
 ].map(([n, t]) => `<dl class="halla"><dt>${n}</dt><dd>${t}</dd></dl>`).join("");
 $("e-bonus").innerHTML = R.columnas.map((c) => barra(c.nombre, c.bonus_pct)).join("");
-const PR = R.probabilidades, mini = (dados) => `<span class="mini">${dados.map((v) => `<span class="dado">${caras(v)}</span>`).join("")}</span>`;
+const mini = (dados) => `<span class="mini">${dados.map((v) => `<span class="dado">${caras(v)}</span>`).join("")}</span>`;
+const PQ = R.preguntas, COST = PQ.costumbres;
+const larga = (n, v, max, dicho) => `<div class="barra larga"><span>${n}</span><i style="width:${Math.max(0, (100 * v) / max)}%"></i><b>${dicho}</b></div>`;
+$("e-costumbres-n").textContent = COST.partidas.toLocaleString("es-AR");
+$("e-costumbres").innerHTML = COST.lista.map(([n, v]) => larga(n, v, COST.lista[0][1], v >= 0.5 ? `−${Math.round(v)}` : "0")).join("");
+const saltos = PQ.partes.map(([n, a, b]) => [n, b - a]);
+$("e-buenas-dicho").textContent = `El mejor 20% promedia ${Math.round(PQ.buenas)} y el peor 20%, ${Math.round(PQ.malas)}. Las barras muestran de dónde salen los puntos de diferencia.`;
+$("e-buenas").innerHTML = saltos.map(([n, v]) => `<div class="barra"><span>${n}</span><i style="width:${Math.max(0, (100 * v) / saltos[0][1])}%"></i><b>${Math.round(v)}</b></div>`).join("");
+$("e-generalas").innerHTML = PQ.generalas.filter((g) => g.cuantas < 3).map((g) => `${["Sin ninguna Generala", "Con una", "Con dos"][g.cuantas]} promedia <b>${Math.round(g.promedio)}</b> (${Math.round(g.pct)}% de las partidas).`).join(" ");
+$("e-entregas").innerHTML = PQ.entregas.map((t) => `<div class="momento"><b>Turnos<br>${t.turnos[0]} a ${t.turnos[1]}</b><div>${t.casillas.map(([n, p]) => `<p><span>${n}</span><span class="chico">${p}%</span></p>`).join("")}</div></div>`).join("");
+const celda = (v) => v == null ? `<td>–</td>` : `<td class="${v > 72 ? "f" : ""}" style="--p:${v}%">${Math.round(v)}%</td>`;
+$("e-dos").innerHTML = `<tr><th></th><th>Baja</th><th>Sube</th></tr>` + PQ.dos_iguales.map((f, i) => `<tr><td>${mini([i + 1, i + 1])}</td>${f.map(celda).join("")}</tr>`).join("");
+$("e-sumas").innerHTML = `<tr><th>Suman</th><th>Lo anota en Menor</th><th>Lo anota en Mayor</th></tr>` + PQ.sumas.map(([s, a, b]) => `<tr><td>${s}</td>${celda(a)}${celda(b)}</tr>`).join("");
+$("e-parejas").innerHTML = COST.parejas_pct.map((p, i) => barra(`Tiro ${i + 1}`, 100 - p)).join("");
+$("e-indice").innerHTML = [...document.querySelectorAll("[data-indice]")].map((h, i) => ((h.id = `ir-${i}`), `<button class="boton" data-ir="${h.id}">${h.dataset.indice}</button>`)).join("");
+document.querySelectorAll("[data-ir]").forEach((b) => b.onclick = () => $(b.dataset.ir).scrollIntoView());
+const PR = R.probabilidades;
 $("e-dilemas").innerHTML = PR.dilemas.filter((d) => d.casos).map((d) => {
   const max = Math.max(...d.opciones.map((o) => o.modelo_pct));
   const otra = Math.round(100 - d.opciones.reduce((s, o) => s + o.modelo_pct, 0));

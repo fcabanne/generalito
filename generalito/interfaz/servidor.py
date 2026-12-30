@@ -440,6 +440,7 @@ class Corridas:
         d = Limites()
         args = [tipo, "--partidas", str(partidas), "--muestras", str(muestras)]
         args += ["--hilos", str(int(pedido.get("hilos", d.hilos_cpu)))]
+        args += ["--max-cpu", str(float(pedido.get("max_cpu", d.max_cpu_sistema)))]
         if examen:
             args.append("--examen")
         nombres = []

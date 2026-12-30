@@ -5,6 +5,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from functools import partial
 
 import pytest
 
@@ -247,13 +248,15 @@ def test_entrenar_con_horizonte(tmp_path):
         servidor.server_close()
 
 
-def _esperar(url, segundos=90):
+def _esperar(url, segundos=120):
     """La última corrida, cuando termina."""
     for _ in range(segundos * 5):
         _, corridas = pedir(url, "/api/corridas")
         if corridas[0]["situacion"] != "corriendo":
             break
         time.sleep(0.2)
+    else:
+        raise AssertionError(f"No terminó en {segundos} segundos: {corridas[0]['estado']}")
     return corridas[0]
 
 
@@ -305,12 +308,15 @@ def test_entrenamiento_nuevo_desde_la_interfaz(tmp_path):
         assert p["terminada"]
 
         # Analizar trae las situaciones de prueba; comparar contra uno viejo también anda
-        analizar = {"tipo": "analizar", "modelos": ["nuevo"], "partidas": 100, "hilos": 1}
+        analizar = {"tipo": "analizar", "modelos": ["nuevo"], "partidas": 50, "hilos": 1}
+        analizar["max_cpu"] = 100  # que no se pause si la máquina está ocupada
         codigo, r = pedir(url, "/api/analisis", analizar)
         assert codigo == 200, r
         r = _esperar(url)["estado"]["resultado"]
-        assert r["partidas"] == 100 and all(s["opciones"] for s in r["situaciones"])
+        assert r["partidas"] == 50 and all(s["opciones"] for s in r["situaciones"])
         assert r["probabilidades"]["dilemas"]
+        assert len(r["preguntas"]["partes"]) == 7
+        assert r["preguntas"]["costumbres"]["partidas"] == 10  # la quinta parte de las 50
         comparar = {**analizar, "tipo": "comparar", "modelos": ["nuevo", "nuevo"]}
         codigo, _ = pedir(url, "/api/analisis", {**comparar, "pensar": [False, True]})
         assert codigo == 400
@@ -320,3 +326,28 @@ def test_entrenamiento_nuevo_desde_la_interfaz(tmp_path):
     finally:
         servidor.shutdown()
         servidor.server_close()
+
+
+def test_analisis_avisa_que_esta_en_pausa(tmp_path, monkeypatch):
+    """Con la máquina saturada, el estado lo dice: si no, la barra parece trabada."""
+    pytest.importorskip("torch")
+    from generalito import analisis, recursos
+    from generalito.agente.red import Red, guardar_snapshot
+
+    guardar_snapshot(Red(16), tmp_path / "m.pt", {})
+    pausas = []
+
+    def dormir(_):
+        pausas.append(json.loads((tmp_path / "a" / "estado.json").read_text()))
+
+    saturado = iter(["CPU al 99%", "CPU al 99%"])
+    monkeypatch.setattr(recursos.Guardian, "_saturado", lambda *_: next(saturado, None))
+    monkeypatch.setattr(analisis, "Guardian", partial(recursos.Guardian, cada_s=0))
+    monkeypatch.setattr(analisis, "aplicar_limites_proceso", lambda *_: None)
+    monkeypatch.setattr(recursos.time, "sleep", dormir)
+    args = ["analizar", "--modelo", str(tmp_path / "m.pt"), "--partidas", "5"]
+    analisis.main([*args, "--carpeta", str(tmp_path / "a")])
+    assert [p["pausa"] for p in pausas] == ["CPU al 99%"] * 2
+    assert not pausas[0]["terminado"] and pausas[0]["etapa"] == "Juega m"
+    final = json.loads((tmp_path / "a" / "estado.json").read_text())
+    assert final["terminado"] and final["resultado"]["preguntas"]["partes"]

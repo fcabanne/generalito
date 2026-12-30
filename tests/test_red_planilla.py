@@ -132,3 +132,29 @@ def test_entrenamiento_corto_y_seguir_el_modelo(tmp_path):
     sigue = json.loads((segunda / "estado.json").read_text(encoding="utf-8"))
     assert sigue["partidas_totales"] > sigue["partidas"]  # suma las del modelo que sigue
     assert sigue["entrenamiento"]["dims"] == list(DIMS)
+
+
+def test_jugada_al_azar_es_legal_y_reparte_entre_casillas(juego, red):
+    torch.manual_seed(0)
+    q, _, _ = valorar(red, juego, juego.vacias(1))
+    legal, _ = juego.legales(juego.vacias(1))
+    ranuras = juego.al_azar(q.expand(28_000, -1))
+    assert legal[0, ranuras].all()
+    # Planilla vacía: 1 casilla en Baja, 1 en Sube y 13 en cada una de las otras
+    veces = torch.bincount(juego.casilla[ranuras], minlength=52)
+    assert (veces > 0).sum() == 28
+    assert veces[veces > 0].min() > 850 and veces.max() < 1150
+
+
+def test_tentar_solo_cambia_las_partidas_marcadas(juego, red):
+    q, _, _ = valorar(red, juego, juego.vacias(400))
+    _, tablas = juego.turno(q)
+    marcadas = torch.arange(400) >= 200
+    torch.manual_seed(1)
+    normal = juego.jugar(tablas)
+    torch.manual_seed(1)
+    tentada = juego.jugar(tablas, marcadas)
+    assert torch.equal(normal[:200], tentada[:200])
+    assert (normal[200:] != tentada[200:]).any()
+    legal, _ = juego.legales(juego.vacias(400))
+    assert legal.gather(1, tentada[:, None]).all()

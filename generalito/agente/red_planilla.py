@@ -240,9 +240,9 @@ class JugadorPlanilla:
     def elegir(self, partida: Partida) -> int:
         return self.elegir_lote([partida])[0]
 
-    def opciones(self, partida: Partida) -> list[tuple[int, float]]:
+    def opciones(self, partida: Partida, t: TablasTurno | None = None) -> list[tuple[int, float]]:
         """Todas las jugadas con su valor, de la mejor a la peor."""
-        t = self.tablas([partida])[0]
+        t = t or self.tablas([partida])[0]
         opciones = self._anotaciones(partida, t)
         if partida.tiro < 3:
             guardados = SUBGUARDADOS[INDICE_DADOS[tuple(sorted(partida.dados))]]
