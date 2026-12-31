@@ -6,7 +6,7 @@ No se le enseñan estrategias: se le dan las reglas y una recompensa, simula mil
 
 ## Estado
 
-🟢 **Etapa 4 cumplida: el modelo juega solo al nivel de la familia.** `planilla-v1` promedia **992 puntos** y llega a 950 en 7 de cada 10 partidas, después de 50 minutos de entrenamiento sin placa de video. En 10.000 partidas le sacó 618 puntos de promedio al jugador codicioso.
+🟢 **Etapa 4 cumplida: el modelo juega solo al nivel de la familia.** `planilla-v2` promedia **1003 puntos** y llega a 950 en 3 de cada 4 partidas, después de 100 minutos de entrenamiento sin placa de video. En 10.000 partidas le sacó 629 puntos de promedio al jugador codicioso.
 
 Sigue la etapa 5: mirar qué estrategias descubrió y compararlas con las de la familia.
 

@@ -14,7 +14,7 @@ Contexto para agentes de código (Claude Code y otros) que arrancan una sesión 
 
 > Actualizar esta sección al cerrar cada etapa.
 
-- **Etapa:** 5, análisis de su lógica. La 4 está cumplida: `planilla-v1` hace 992,2 ±1,5 en 10.000 partidas fijas, 618 más que el codicioso (las etapas 2 y 3 se dan por cumplidas: Facu prefiere avanzar al modelo antes que revisar partidas a mano).
+- **Etapa:** 5, análisis de su lógica. La 4 está cumplida: `planilla-v2` hace 1003,2 ±1,6 en 10.000 partidas fijas (`planilla-v1`, 992,2; el codicioso, 374) (las etapas 2 y 3 se dan por cumplidas: Facu prefiere avanzar al modelo antes que revisar partidas a mano).
 - **Hecho:**
   - motor (reglas 1.0) con tests, registro, controles de recursos;
   - interfaz en el navegador (Entrenar, Jugar, Simulaciones);
@@ -28,7 +28,7 @@ Contexto para agentes de código (Claude Code y otros) que arrancan una sesión 
   - "Pensar el turno" (fase 1, solo para jugar y evaluar): en Análisis, Comparar, Jugar y como examen opcional del entrenamiento. Opción "Tiradas que imagina al pensar": 32 al azar o las 252 exactas (también en Aprender pensando).
   - "Aprender pensando" (fase 2, expert iteration): modo de Entrenar, solo desde un modelo entrenado. Opción de profesor y alumna: una red nueva más grande aprende de las partidas del profesor y piensa ella cuando lo supera.
 - **Falta para cerrar la etapa 5:** comparar las situaciones de prueba con lo que haría la familia.
-- **Techo estimado:** cerca de 1.000 de promedio. Más entrenamiento casi no suma.
+- **Techo:** sin estimar. La estimación anterior (cerca de 1.000) quedó corta: `planilla-v2` la pasó al entrenar probando jugadas distintas (DECISIONES 2026-12-30). Al final de ese entrenamiento ya casi no subía.
 - **v2 (contra un rival):** no empezada; falta el OK de Facu y definir quién empieza y el orden de turnos.
 - **Cómo prefiere trabajar Facu:** respuestas cortas, sin jerga, sin tareas manuales de revisión. Quiere ver al modelo aprender, no documentos. Para el análisis prefiere datos (gráficos, estadísticas, mapas de calor), no textos generados ni nada que use APIs de AI.
 

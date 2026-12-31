@@ -1,0 +1,25 @@
+{
+  "nombre": "planilla-v2",
+  "promedio": 999.4,
+  "partidas": 337408,
+  "supera_950_pct": 74.4,
+  "fecha": "2026-12-30T23:46:59",
+  "origen": "planilla-v2",
+  "entrenamiento": {
+    "metodo": "planilla",
+    "objetivo": {
+      "tipo": "puntaje"
+    },
+    "minutos": 50.0,
+    "explorar": 0.5,
+    "dims": [
+      192,
+      64,
+      192,
+      32
+    ],
+    "desde": "modelos/planilla-v1.pt",
+    "pista": null
+  },
+  "pistas": []
+}

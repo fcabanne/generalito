@@ -18,7 +18,7 @@ from generalito.motor import FuenteAzar, Partida  # noqa: E402
 from generalito.motor.jugadas import Anotar, decodificar  # noqa: E402
 
 RAIZ = Path(__file__).parents[1]
-MODELO = RAIZ / "modelos" / "planilla-v1.pt"
+MODELO = RAIZ / "modelos" / "planilla-v2.pt"
 
 PROGRAMA = """
 const C = require(process.argv[1]), MODELO = require(process.argv[2]);
@@ -106,5 +106,5 @@ def _pesos(archivo: Path) -> tuple[dict, np.ndarray]:
 def test_el_modelo_del_celular_es_el_de_la_carpeta_modelos(tmp_path):
     datos, pesos = _pesos(exportar(MODELO, tmp_path / "modelo.js"))
     publicados, pesos_publicados = _pesos(RAIZ / "celular" / "modelo.js")
-    assert datos == {**publicados, "nombre": "planilla-v1"}
+    assert datos == {**publicados, "nombre": "planilla-v2"}
     assert np.allclose(pesos, pesos_publicados, atol=1e-3)

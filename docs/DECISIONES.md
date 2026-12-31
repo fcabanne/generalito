@@ -27,7 +27,21 @@ Lo que pasa después del desvío no corrige las planillas anteriores, porque no 
 
 **Alternativas descartadas:** corregir a mano los números de esas casillas (suma 1,5 puntos y arregla solo el error que ya vimos) y usar solo jugadas al azar puro (caen muy pocas veces en los casos que importan).
 
-**Consecuencias:** no mete conocimiento humano: los desvíos son al azar o salen de la propia red. Queda como opción por defecto, también desde la interfaz.
+**Resultado:** `planilla-v2` siguió a `planilla-v1` 50 minutos (163.328 partidas) con esta opción. En las mismas 10.000 partidas fijas:
+
+| Modelo | Promedio | Sin contar la suerte | Llega a 950 | Llega a 1.000 | Llega a 1.100 |
+| --- | --- | --- | --- | --- | --- |
+| `planilla-v1` | 992,2 ±1,5 | 991,4 ±0,1 | 71% | 47% | 8% |
+| `planilla-v2` | 1003,2 ±1,6 | 1002,9 ±0,1 | 75% | 52% | 12% |
+
+- **La mejora viene de los desvíos, no de entrenar más.** Como control, `planilla-v1` siguió 14 minutos sin desvíos y quedó en 992,5 en el examen. Con desvíos, a los 11 minutos ya estaba en 996,9 y a los 16, en 998,8.
+- **El error desapareció.** `planilla-v1` tachaba una casilla que daba puntos con esos mismos dados 159 veces cada 1.000 partidas; `planilla-v2`, 7.
+- **Cambió la apertura.** Con algún 1 en el primer tiro de la partida, guarda solo los unos el 69% de las veces (antes, el 6%). Nunca tacha el 1 de Baja (antes, el 29%) y llega al Bonus de Baja el 88% de las veces (antes, el 76%).
+
+**Consecuencias:**
+
+- No mete conocimiento humano: los desvíos son al azar o salen de la propia red. Queda como opción por defecto, también desde la interfaz.
+- La estimación de que el techo estaba cerca de 1.000 (2026-12-28) quedó corta: era el límite de entrenar sin desviarse. No hay una estimación nueva.
 
 ---
 
